@@ -3411,3 +3411,173 @@ UserInputService.InputBegan:Connect(function(input, gameProcessedEvent)
 		task.spawn(ToggleOrLaunchRocket)
 	end
 end)
+
+-- kick grab
+
+GrabTab:CreateToggle({
+	Name = "Kick Grab",
+	CurrentValue = false,
+	Flag = "KickGrabToggle",
+	Callback = function(state)
+		if not state then
+			getgenv().KickGrabActive = false
+			getgenv().FKeyAttackActive = false
+			if getgenv().FKeyInputConnection then
+				getgenv().FKeyInputConnection:Disconnect()
+				getgenv().FKeyInputConnection = nil
+			end
+			if fAttackConnection then
+				fAttackConnection:Disconnect()
+				fAttackConnection = nil
+			end
+			return
+		end
+		if getgenv().KickGrabActive then return end
+
+		getgenv().KickGrabActive = true
+		getgenv().FKeyAttackActive = false
+
+		local GrabEvents = ReplicatedStorage:WaitForChild("GrabEvents")
+		local CreateGrabLine = GrabEvents:WaitForChild("CreateGrabLine")
+		local SetNetworkOwner = GrabEvents:WaitForChild("SetNetworkOwner")
+		local DestroyGrabLine = GrabEvents:WaitForChild("DestroyGrabLine")
+
+		task.spawn(function()
+			while getgenv().KickGrabActive do
+				local grabParts = Workspace:FindFirstChild("GrabParts")
+				if not grabParts then task.wait() continue end
+
+				local gp = grabParts:FindFirstChild("GrabPart")
+				local weld = gp and gp:FindFirstChildOfClass("WeldConstraint")
+				local part1 = weld and weld.Part1
+
+				if part1 then
+					local ownerPlayer = nil
+					for _, pl in ipairs(Players:GetPlayers()) do
+						if pl.Character and part1:IsDescendantOf(pl.Character) then
+							ownerPlayer = pl
+							break
+						end
+					end
+
+					if not ownerPlayer then task.wait() continue end
+
+					while getgenv().KickGrabActive and Workspace:FindFirstChild("GrabParts") do
+						if ownerPlayer then
+							local tgtTorso = ownerPlayer.Character and ownerPlayer.Character:FindFirstChild("HumanoidRootPart")
+							local tgtHead = ownerPlayer.Character and ownerPlayer.Character:FindFirstChild("Head")
+							local myTorso = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+
+							if tgtTorso and myTorso and tgtHead then
+								pcall(function()
+									SetNetworkOwner:FireServer(tgtTorso, CFrame.lookAt(myTorso.Position, tgtTorso.Position))
+								end)
+								task.wait()
+								pcall(function()
+									DestroyGrabLine:FireServer(tgtHead)
+								end)
+							end
+						end
+						task.wait()
+					end
+				end
+				task.wait()
+			end
+		end)
+
+		local function getScreenCenterTarget()
+			local screenCenter = Vector2.new(Workspace.CurrentCamera.ViewportSize.X / 2, Workspace.CurrentCamera.ViewportSize.Y / 2)
+			local ray = Workspace.CurrentCamera:ViewportPointToRay(screenCenter.X, screenCenter.Y)
+			local raycastParams = RaycastParams.new()
+			raycastParams.FilterType = Enum.RaycastFilterType.Exclude
+			if LocalPlayer.Character then
+				raycastParams.FilterDescendantsInstances = {LocalPlayer.Character}
+			end
+
+			local result = Workspace:Raycast(ray.Origin, ray.Direction * 1000, raycastParams)
+			if result and result.Instance then
+				for _, pl in ipairs(Players:GetPlayers()) do
+					if pl ~= LocalPlayer and pl.Character and result.Instance:IsDescendantOf(pl.Character) then
+						return pl
+					end
+				end
+			end
+			return nil
+		end
+
+		local fAttackTarget = nil
+		local fAttackConnection = nil
+
+		local function stopFKeyAttack()
+			getgenv().FKeyAttackActive = false
+			fAttackTarget = nil
+			if fAttackConnection then
+				fAttackConnection:Disconnect()
+				fAttackConnection = nil
+			end
+		end
+
+		local function startFKeyAttack(targetPlayer)
+			getgenv().FKeyAttackActive = true
+			fAttackTarget = targetPlayer
+			fAttackConnection = RunService.RenderStepped:Connect(function()
+				if not getgenv().FKeyAttackActive or not fAttackTarget then
+					stopFKeyAttack()
+					return
+				end
+
+				local myChar = LocalPlayer.Character
+				local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+				local tgtChar = fAttackTarget.Character
+				local tgtRoot = tgtChar and tgtChar:FindFirstChild("HumanoidRootPart")
+
+				if not myRoot or not tgtRoot then return end
+
+				local camCF = Workspace.CurrentCamera.CFrame
+				local teleportPos = camCF.Position + camCF.LookVector * 20
+
+				pcall(function()
+					tgtRoot.CFrame = CFrame.new(teleportPos)
+				end)
+
+				local grabCFrame = CFrame.new(-9.0301513671875E-2, 0.4190945625305176, 0.4999980926513672, 0.39632707834243774, 0, -0.9181094169616699, -1.0944717132588266E-7, 1, -4.7245869438938826E-8, 0.9181094169616699, 5.9604644775390625e-8, 0.39632707834243774)
+
+				pcall(function()
+					CreateGrabLine:FireServer(tgtRoot, grabCFrame)
+					SetNetworkOwner:FireServer(tgtRoot, CFrame.lookAt(myRoot.Position, tgtRoot.Position))
+					DestroyGrabLine:FireServer(tgtRoot)
+				end)
+			end)
+		end
+
+		getgenv().FKeyInputConnection = UserInputService.InputBegan:Connect(function(input, gameProcessed)
+			if gameProcessed then return end
+			if input.KeyCode ~= Enum.KeyCode.F then return end
+			if getgenv().FKeyAttackActive then
+				stopFKeyAttack()
+				return
+			end
+
+			local target = getScreenCenterTarget()
+			if not target then return end
+
+			local myChar = LocalPlayer.Character
+			local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+			local tgtChar = target.Character
+			local tgtRoot = tgtChar and tgtChar:FindFirstChild("HumanoidRootPart")
+
+			if not myRoot or not tgtRoot then return end
+
+			local distance = (myRoot.Position - tgtRoot.Position).Magnitude
+			if distance > 25 then return end
+
+			startFKeyAttack(target)
+		end)
+
+		if game.PlaceId == 6961824067 then
+			local G = ReplicatedStorage:WaitForChild("GrabEvents")
+			G:WaitForChild("EndGrabEarly"):Destroy()
+			Instance.new("RemoteEvent", G).Name = "EndGrabEarly"
+		end
+	end
+})
