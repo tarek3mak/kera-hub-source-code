@@ -3583,6 +3583,7 @@ GrabTab:CreateToggle({
 })
 
 -- kick spam(ragdoll & lag)
+
 do
 	local KickConfig = {
 		aa6 = false,
@@ -4001,3 +4002,609 @@ do
 		end
 	end)
 end
+
+-- blobman tab
+
+local BlobTab = Window:CreateTab("Blobman", 4483362458)
+
+local SelectedBlobTarget = nil
+local SelectedBlobTargetName = nil
+local BlobStates = {
+	DriftKick = false,
+	LoopKickBlob = false,
+	LoopKillBlob = false,
+	kickHeight = 35
+}
+
+local DriftKickToggle
+local LoopKickBlobToggle
+local LoopKillBlobToggle
+
+local function GetBlobTargetPlayer()
+	if SelectedBlobTarget and SelectedBlobTarget.Parent == Players then
+		return SelectedBlobTarget
+	end
+	if SelectedTargetPlayer and SelectedTargetPlayer.Parent == Players then
+		return SelectedTargetPlayer
+	end
+	return nil
+end
+
+local function IsSittingOnAnyBlobman()
+	local char = LocalPlayer.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hum or not hum.SeatPart then
+		return nil
+	end
+	local model = hum.SeatPart.Parent
+	if model and model.Name == "CreatureBlobman" then
+		return hum.SeatPart
+	end
+	return nil
+end
+
+local function SpawnAndSitOwnBlobman(timeout)
+	local existingSeat = IsSittingOnAnyBlobman()
+	if existingSeat then
+		return existingSeat
+	end
+
+	local char = LocalPlayer.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not hum or not hrp then
+		return nil
+	end
+
+	local toysFolder = Workspace:FindFirstChild(LocalPlayer.Name .. "SpawnedInToys")
+	local blobman = toysFolder and toysFolder:FindFirstChild("CreatureBlobman")
+
+	if not blobman and SpawnToyRF then
+		local waitSpawn = 0
+		while LocalPlayer:FindFirstChild("CanSpawnToy") and not LocalPlayer.CanSpawnToy.Value and waitSpawn < 30 do
+			task.wait(0.1)
+			waitSpawn = waitSpawn + 1
+		end
+
+		pcall(function()
+			SpawnToyRF:InvokeServer("CreatureBlobman", hrp.CFrame * CFrame.new(0, 0, -4), Vector3.zero)
+		end)
+
+		local waitStart = tick()
+		repeat
+			task.wait(0.05)
+			toysFolder = Workspace:FindFirstChild(LocalPlayer.Name .. "SpawnedInToys")
+			blobman = toysFolder and toysFolder:FindFirstChild("CreatureBlobman")
+		until blobman or tick() - waitStart > 2.5
+	end
+
+	if not blobman then
+		return IsSittingOnAnyBlobman()
+	end
+
+	local seat = blobman:FindFirstChildWhichIsA("VehicleSeat", true) or blobman:FindFirstChildWhichIsA("Seat", true)
+	if seat then
+		local origCF = hrp.CFrame
+		pcall(function()
+			seat:Sit(hum)
+		end)
+		local startTime = tick()
+		while tick() - startTime < (timeout or 2.5) do
+			local currentSeat = IsSittingOnAnyBlobman()
+			if currentSeat then
+				return currentSeat
+			end
+			if hrp and hrp.Parent and hum and hum.Health > 0 then
+				hrp.CFrame = seat.CFrame * CFrame.new(0, 2, 0)
+				pcall(function()
+					seat:Sit(hum)
+				end)
+			end
+			task.wait(0.05)
+		end
+		if not IsSittingOnAnyBlobman() and hrp and hrp.Parent then
+			hrp.CFrame = origCF
+		end
+	end
+
+	return IsSittingOnAnyBlobman()
+end
+
+local function EnsureActiveBlobSeat(stateKey, timeout)
+	if not BlobStates[stateKey] then
+		return nil
+	end
+	local currentSeat = IsSittingOnAnyBlobman()
+	if currentSeat then
+		return currentSeat
+	end
+	return SpawnAndSitOwnBlobman(timeout or 2.5)
+end
+
+local function GrabWithBlob(blob, targetRoot, side)
+	if not blob or not targetRoot then return end
+	local scriptObj = blob:FindFirstChild("BlobmanSeatAndOwnerScript")
+	local grabRemote = scriptObj and scriptObj:FindFirstChild("CreatureGrab")
+	local detName = (side == "Left") and "LeftDetector" or "RightDetector"
+	local weldName = (side == "Left") and "LeftWeld" or "RightWeld"
+	local det = blob:FindFirstChild(detName)
+	local weld = det and (det:FindFirstChild(weldName) or det:FindFirstChildWhichIsA("Weld") or det:FindFirstChildWhichIsA("RigidConstraint"))
+
+	pcall(function()
+		if grabRemote and det and weld then
+			grabRemote:FireServer(det, targetRoot, weld)
+		end
+		if createGrabLineEvent then
+			createGrabLineEvent:FireServer(targetRoot, Vector3.zero, targetRoot.Position, false)
+		end
+		if setNetworkOwnerEvent then
+			setNetworkOwnerEvent:FireServer(targetRoot, targetRoot.CFrame)
+		end
+	end)
+end
+
+local function DropWithBlob(blob, targetRoot, side)
+	if not blob then return end
+	local scriptObj = blob:FindFirstChild("BlobmanSeatAndOwnerScript")
+	local dropRemote = scriptObj and scriptObj:FindFirstChild("CreatureDrop")
+	local detName = (side == "Left") and "LeftDetector" or "RightDetector"
+	local weldName = (side == "Left") and "LeftWeld" or "RightWeld"
+	local det = blob:FindFirstChild(detName)
+	local weld = det and (det:FindFirstChild(weldName) or det:FindFirstChildWhichIsA("Weld") or det:FindFirstChildWhichIsA("RigidConstraint"))
+
+	pcall(function()
+		if dropRemote and weld then
+			dropRemote:FireServer(weld, targetRoot)
+		end
+		if destroyGrabLineEvent and targetRoot then
+			destroyGrabLineEvent:FireServer(targetRoot)
+		end
+	end)
+end
+
+local function SetBlobToggleState(toggleObj, stateKey, value)
+	BlobStates[stateKey] = value
+	if toggleObj then
+		task.spawn(function()
+			pcall(function()
+				toggleObj:Set(value)
+			end)
+		end)
+	end
+end
+
+local function StopAllBlobTogglesForTargetLeave()
+	if BlobStates.DriftKick then
+		SetBlobToggleState(DriftKickToggle, "DriftKick", false)
+	end
+	if BlobStates.LoopKickBlob then
+		SetBlobToggleState(LoopKickBlobToggle, "LoopKickBlob", false)
+	end
+	if BlobStates.LoopKillBlob then
+		SetBlobToggleState(LoopKillBlobToggle, "LoopKillBlob", false)
+	end
+end
+
+local BlobDropdown = BlobTab:CreateDropdown({
+	Name = "Select Blobman Target",
+	Options = GetPlayerList(),
+	CurrentOption = {},
+	Flag = "BlobTargetDropdown",
+	Callback = function(Option)
+		local selected = typeof(Option) == "table" and Option[1] or Option
+		local plr = GetPlayerFromDropdown(selected)
+		SelectedBlobTarget = plr
+		SelectedBlobTargetName = plr and plr.Name or nil
+		if plr then
+			SelectedTargetPlayer = plr
+		end
+	end
+})
+
+BlobTab:CreateButton({
+	Name = "Refresh Blobman Player List",
+	Callback = function()
+		BlobDropdown:Refresh(GetPlayerList())
+	end
+})
+
+Players.PlayerAdded:Connect(function(plr)
+	BlobDropdown:Refresh(GetPlayerList())
+	if SelectedBlobTargetName and plr.Name == SelectedBlobTargetName then
+		SelectedBlobTarget = plr
+		SelectedTargetPlayer = plr
+		Rayfield:Notify({
+			Title = "Player Rejoined",
+			Content = plr.Name .. " rejoin",
+			Duration = 4
+		})
+	end
+end)
+
+Players.PlayerRemoving:Connect(function(plr)
+	BlobDropdown:Refresh(GetPlayerList())
+	local isCurrentTarget = (SelectedBlobTarget == plr)
+		or (SelectedBlobTargetName and plr.Name == SelectedBlobTargetName)
+		or (SelectedTargetPlayer == plr)
+
+	if isCurrentTarget then
+		if SelectedBlobTarget == plr then
+			SelectedBlobTarget = nil
+		end
+		if SelectedTargetPlayer == plr then
+			SelectedTargetPlayer = nil
+		end
+		StopAllBlobTogglesForTargetLeave()
+	end
+end)
+
+DriftKickToggle = BlobTab:CreateToggle({
+	Name = "Drift Kick",
+	CurrentValue = false,
+	Flag = "BlobDriftKickToggle",
+	Callback = function(on)
+		BlobStates.DriftKick = on
+		if not on then
+			return
+		end
+
+		local target = GetBlobTargetPlayer()
+		if not target then
+			Rayfield:Notify({Title = "Drift Kick", Content = "Select a target player first!", Duration = 3})
+			SetBlobToggleState(DriftKickToggle, "DriftKick", false)
+			return
+		end
+		SelectedBlobTargetName = target.Name
+
+		local seat = EnsureActiveBlobSeat("DriftKick", 2.5)
+		if not seat or not BlobStates.DriftKick then
+			Rayfield:Notify({Title = "Drift Kick", Content = "Failed to spawn/sit on Blobman!", Duration = 3})
+			SetBlobToggleState(DriftKickToggle, "DriftKick", false)
+			return
+		end
+
+		task.spawn(function()
+			local blob = seat.Parent
+			local blobRoot = blob and (blob:FindFirstChild("HumanoidRootPart") or blob.PrimaryPart)
+			local savedPos = blobRoot and blobRoot.CFrame
+
+			while BlobStates.DriftKick do
+				seat = EnsureActiveBlobSeat("DriftKick", 2.5)
+				if not seat or not BlobStates.DriftKick then break end
+				blob = seat.Parent
+				blobRoot = blob and (blob:FindFirstChild("HumanoidRootPart") or blob.PrimaryPart)
+				if not blobRoot then break end
+
+				target = GetBlobTargetPlayer()
+				if not target or not target.Parent then
+					StopAllBlobTogglesForTargetLeave()
+					break
+				end
+
+				local trueInitialPos = blobRoot.CFrame
+				local tChar = target.Character
+				local tRoot = tChar and tChar:FindFirstChild("HumanoidRootPart")
+				local tHum = tChar and tChar:FindFirstChildOfClass("Humanoid")
+
+				if not tRoot or not tHum or tHum.Health <= 0 then
+					task.wait(0.2)
+					continue
+				end
+
+				local bringStart = os.clock()
+				while os.clock() - bringStart < 0.2 do
+					if not BlobStates.DriftKick or not IsSittingOnAnyBlobman() then break end
+					tChar = target.Character
+					tRoot = tChar and tChar:FindFirstChild("HumanoidRootPart")
+					tHum = tChar and tChar:FindFirstChildOfClass("Humanoid")
+					if not tRoot or not tHum or tHum.Health <= 0 then break end
+
+					blobRoot.CFrame = tRoot.CFrame
+					blobRoot.AssemblyLinearVelocity = Vector3.zero
+					GrabWithBlob(blob, tRoot, "Right")
+					task.wait()
+				end
+
+				if BlobStates.DriftKick and IsSittingOnAnyBlobman() and blobRoot then
+					blobRoot.CFrame = trueInitialPos
+					blobRoot.AssemblyLinearVelocity = Vector3.zero
+					task.wait(0.05)
+				end
+
+				local startY = trueInitialPos.Position.Y
+				local centerPos = Vector3.new(trueInitialPos.Position.X, startY + 24, trueInitialPos.Position.Z)
+				local angle = 0
+				local radius = 34
+				local speed = 0.2
+
+				while BlobStates.DriftKick do
+					if not IsSittingOnAnyBlobman() then break end
+					target = GetBlobTargetPlayer()
+					if not target or not target.Parent then
+						StopAllBlobTogglesForTargetLeave()
+						break
+					end
+					tChar = target.Character
+					tRoot = tChar and tChar:FindFirstChild("HumanoidRootPart")
+					tHum = tChar and tChar:FindFirstChildOfClass("Humanoid")
+					if not tRoot or not tHum or tHum.Health <= 0 then break end
+
+					angle = angle + speed
+					local offsetX = math.cos(angle) * radius
+					local offsetZ = math.sin(angle) * radius
+					local myPos = centerPos + Vector3.new(offsetX, 0, offsetZ)
+
+					blobRoot.CFrame = CFrame.lookAt(myPos, centerPos)
+					blobRoot.AssemblyLinearVelocity = Vector3.zero
+
+					tRoot.CFrame = CFrame.lookAt(centerPos, myPos)
+					tRoot.AssemblyLinearVelocity = Vector3.zero
+					tRoot.AssemblyAngularVelocity = Vector3.zero
+
+					pcall(function()
+						tHum.PlatformStand = true
+						tHum.Sit = true
+					end)
+					DropWithBlob(blob, tRoot, "Right")
+					GrabWithBlob(blob, tRoot, "Right")
+					task.wait(0.03)
+				end
+			end
+
+			if blobRoot and savedPos and IsSittingOnAnyBlobman() then
+				blobRoot.CFrame = savedPos
+				blobRoot.AssemblyLinearVelocity = Vector3.zero
+			end
+			BlobStates.DriftKick = false
+		end)
+	end
+})
+
+LoopKickBlobToggle = BlobTab:CreateToggle({
+	Name = "Loop Kick (Grab + Blob)",
+	CurrentValue = false,
+	Flag = "BlobLoopKickToggle",
+	Callback = function(Value)
+		BlobStates.LoopKickBlob = Value
+		if not Value then
+			return
+		end
+
+		local target = GetBlobTargetPlayer()
+		if not target then
+			Rayfield:Notify({Title = "Loop Kick (Grab + Blob)", Content = "Select a target player first!", Duration = 3})
+			SetBlobToggleState(LoopKickBlobToggle, "LoopKickBlob", false)
+			return
+		end
+		SelectedBlobTargetName = target.Name
+
+		local seat = EnsureActiveBlobSeat("LoopKickBlob", 2.5)
+		if not seat or not BlobStates.LoopKickBlob then
+			Rayfield:Notify({Title = "Loop Kick (Grab + Blob)", Content = "Failed to spawn/sit on Blobman!", Duration = 3})
+			SetBlobToggleState(LoopKickBlobToggle, "LoopKickBlob", false)
+			return
+		end
+
+		task.spawn(function()
+			local blob = seat.Parent
+			local blobRoot = blob and (blob:FindFirstChild("HumanoidRootPart") or blob.PrimaryPart)
+			if not blobRoot then
+				SetBlobToggleState(LoopKickBlobToggle, "LoopKickBlob", false)
+				return
+			end
+
+			local savedPos = blobRoot.CFrame
+			local dragging = false
+			local grabStartTime = 0
+
+			while BlobStates.LoopKickBlob do
+				seat = EnsureActiveBlobSeat("LoopKickBlob", 2.5)
+				if not seat or not BlobStates.LoopKickBlob then break end
+				blob = seat.Parent
+				blobRoot = blob and (blob:FindFirstChild("HumanoidRootPart") or blob.PrimaryPart)
+				if not blobRoot then break end
+
+				target = GetBlobTargetPlayer()
+				if not target or not target.Parent or not target.Character then
+					StopAllBlobTogglesForTargetLeave()
+					break
+				end
+
+				local kickObj = Workspace:FindFirstChild("BlackHoleKick") or target.Character:FindFirstChild("BlackHoleKick")
+				if kickObj then
+					Rayfield:Notify({Title = "Loop Kick", Content = target.Name .. " has been kicked!", Duration = 3})
+					SetBlobToggleState(LoopKickBlobToggle, "LoopKickBlob", false)
+					break
+				end
+
+				local tChar = target.Character
+				local tRoot = tChar:FindFirstChild("HumanoidRootPart")
+				local tHum = tChar:FindFirstChildOfClass("Humanoid")
+
+				if tRoot and tHum and tHum.Health > 0 then
+					tRoot.AssemblyLinearVelocity = Vector3.zero
+					tRoot.AssemblyAngularVelocity = Vector3.zero
+
+					GrabWithBlob(blob, tRoot, "Left")
+					GrabWithBlob(blob, tRoot, "Right")
+					DropWithBlob(blob, tRoot, "Left")
+					DropWithBlob(blob, tRoot, "Right")
+
+					if not dragging then
+						blobRoot.CFrame = tRoot.CFrame
+						pcall(function()
+							tHum.PlatformStand = true
+							if setNetworkOwnerEvent then
+								setNetworkOwnerEvent:FireServer(tRoot, blobRoot.CFrame)
+							end
+							if createGrabLineEvent then
+								createGrabLineEvent:FireServer(tRoot, Vector3.zero, tRoot.Position, false)
+							end
+						end)
+
+						if grabStartTime == 0 then
+							grabStartTime = tick()
+						end
+						if tick() - grabStartTime > 0.3 then
+							dragging = true
+							grabStartTime = 0
+						end
+					else
+						local lockPos = savedPos * CFrame.new(0, BlobStates.kickHeight, 0)
+						blobRoot.CFrame = savedPos
+						tRoot.CFrame = lockPos
+						pcall(function()
+							tHum.PlatformStand = true
+							if setNetworkOwnerEvent then
+								setNetworkOwnerEvent:FireServer(tRoot, lockPos)
+							end
+							if destroyGrabLineEvent then
+								destroyGrabLineEvent:FireServer(tRoot)
+							end
+							if createGrabLineEvent then
+								createGrabLineEvent:FireServer(tRoot, Vector3.zero, tRoot.Position, false)
+							end
+						end)
+					end
+				else
+					dragging = false
+					grabStartTime = 0
+				end
+
+				RunService.Heartbeat:Wait()
+			end
+
+			if blobRoot and savedPos and IsSittingOnAnyBlobman() then
+				blobRoot.CFrame = savedPos
+				blobRoot.AssemblyLinearVelocity = Vector3.zero
+			end
+			BlobStates.LoopKickBlob = false
+		end)
+	end
+})
+
+LoopKillBlobToggle = BlobTab:CreateToggle({
+	Name = "Loop Kill (Blobman)",
+	CurrentValue = false,
+	Flag = "BlobLoopKillToggle",
+	Callback = function(Value)
+		BlobStates.LoopKillBlob = Value
+		if not Value then
+			return
+		end
+
+		local target = GetBlobTargetPlayer()
+		if not target then
+			Rayfield:Notify({Title = "Loop Kill (Blobman)", Content = "Select a target player first!", Duration = 3})
+			SetBlobToggleState(LoopKillBlobToggle, "LoopKillBlob", false)
+			return
+		end
+		SelectedBlobTargetName = target.Name
+
+		local seat = EnsureActiveBlobSeat("LoopKillBlob", 2.5)
+		if not seat or not BlobStates.LoopKillBlob then
+			Rayfield:Notify({Title = "Loop Kill (Blobman)", Content = "Failed to spawn/sit on Blobman!", Duration = 3})
+			SetBlobToggleState(LoopKillBlobToggle, "LoopKillBlob", false)
+			return
+		end
+
+		task.spawn(function()
+			local blob = seat.Parent
+			local blobRoot = blob and (blob:FindFirstChild("HumanoidRootPart") or blob.PrimaryPart)
+			if not blobRoot then
+				SetBlobToggleState(LoopKillBlobToggle, "LoopKillBlob", false)
+				return
+			end
+
+			local savedPos = blobRoot.CFrame
+
+			while BlobStates.LoopKillBlob do
+				seat = EnsureActiveBlobSeat("LoopKillBlob", 2.5)
+				if not seat or not BlobStates.LoopKillBlob then break end
+				blob = seat.Parent
+				blobRoot = blob and (blob:FindFirstChild("HumanoidRootPart") or blob.PrimaryPart)
+				if not blobRoot then break end
+
+				target = GetBlobTargetPlayer()
+				if not target or not target.Parent or not target.Character then
+					StopAllBlobTogglesForTargetLeave()
+					break
+				end
+
+				local tChar = target.Character
+				local tRoot = tChar:FindFirstChild("HumanoidRootPart")
+				local tHum = tChar:FindFirstChildOfClass("Humanoid")
+				local tHead = tChar:FindFirstChild("Head")
+
+				if tRoot and tHum and tHum.Health > 0 then
+					local grabStart = os.clock()
+					while BlobStates.LoopKillBlob and IsSittingOnAnyBlobman() and (os.clock() - grabStart < 0.35) do
+						if not tRoot.Parent or not tHum.Parent or tHum.Health <= 0 then break end
+						blobRoot.CFrame = tRoot.CFrame * CFrame.new(0, 0, 3)
+						blobRoot.AssemblyLinearVelocity = Vector3.zero
+						blobRoot.AssemblyAngularVelocity = Vector3.zero
+
+						GrabWithBlob(blob, tRoot, "Right")
+						GrabWithBlob(blob, tRoot, "Left")
+
+						pcall(function()
+							if struggleEvent then
+								struggleEvent:FireServer(tChar)
+							end
+							if setNetworkOwnerEvent then
+								setNetworkOwnerEvent:FireServer(tRoot, blobRoot.CFrame)
+							end
+							if tHead and tHead:FindFirstChild("PartOwner") then
+								tHead.PartOwner.Value = LocalPlayer.Name
+							end
+						end)
+						task.wait(0.03)
+					end
+
+					if BlobStates.LoopKillBlob and IsSittingOnAnyBlobman() and tRoot.Parent and tHum.Parent and tHum.Health > 0 then
+						blobRoot.CFrame = savedPos
+						blobRoot.AssemblyLinearVelocity = Vector3.zero
+
+						local voidPos = CFrame.new(tRoot.Position.X, -5000, tRoot.Position.Z)
+						for _ = 1, 15 do
+							if not BlobStates.LoopKillBlob or not IsSittingOnAnyBlobman() or not tRoot.Parent or not tHum.Parent or tHum.Health <= 0 then
+								break
+							end
+							pcall(function()
+								tRoot.Anchored = false
+								tRoot.CFrame = voidPos
+								tRoot.AssemblyLinearVelocity = Vector3.new(0, -5000, 0)
+								tHum.PlatformStand = true
+								if setNetworkOwnerEvent then
+									setNetworkOwnerEvent:FireServer(tRoot, voidPos)
+								end
+								for _, part in ipairs(tChar:GetDescendants()) do
+									if part:IsA("BasePart") then
+										part.CanCollide = false
+									end
+								end
+							end)
+							RunService.Heartbeat:Wait()
+						end
+
+						DropWithBlob(blob, tRoot, "Right")
+						DropWithBlob(blob, tRoot, "Left")
+
+						pcall(function()
+							tHum.BreakJointsOnDeath = false
+							tHum:ChangeState(Enum.HumanoidStateType.Dead)
+						end)
+					end
+				end
+
+				task.wait(0.15)
+			end
+
+			if blobRoot and savedPos and IsSittingOnAnyBlobman() then
+				blobRoot.CFrame = savedPos
+				blobRoot.AssemblyLinearVelocity = Vector3.zero
+			end
+			BlobStates.LoopKillBlob = false
+		end)
+	end
+})
