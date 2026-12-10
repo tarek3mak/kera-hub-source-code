@@ -4608,3 +4608,1674 @@ LoopKillBlobToggle = BlobTab:CreateToggle({
 		end)
 	end
 })
+
+-- explode target
+
+do
+	local ExplodeTargetActive = false
+	local ExplodeTargetThread = nil
+	local ExplodeTargetToggle
+
+	local function getExplodeToysFolder()
+		return workspace:FindFirstChild(LocalPlayer.Name .. "SpawnedInToys")
+	end
+
+	local function getExplodePlot()
+		if not workspace:FindFirstChild("PlotItems") or not workspace.PlotItems:FindFirstChild("PlayersInPlots") then
+			return false, nil
+		end
+		if not workspace.PlotItems.PlayersInPlots:FindFirstChild(LocalPlayer.Name) then
+			return false, nil
+		end
+		for _, plot in ipairs(workspace.Plots:GetChildren()) do
+			local plotSign = plot:FindFirstChild("PlotSign")
+			local owners = plotSign and plotSign:FindFirstChild("ThisPlotsOwners")
+			if owners then
+				for _, ownerVal in ipairs(owners:GetChildren()) do
+					if ownerVal.Value == LocalPlayer.Name then
+						local plotItems = workspace.PlotItems:FindFirstChild(plot.Name)
+						if plotItems then
+							return true, plotItems
+						end
+					end
+				end
+			end
+		end
+		return false, nil
+	end
+
+	local function getSteppedMissileSpeed(distance)
+		local extraSteps = math.floor(math.max(0, distance) / 50)
+		return 150 + (extraSteps * 50)
+	end
+
+	local function getTargetTorsoPart(targetChar)
+		if not targetChar then
+			return nil
+		end
+		return targetChar:FindFirstChild("Torso")
+			or targetChar:FindFirstChild("UpperTorso")
+			or targetChar:FindFirstChild("HumanoidRootPart")
+			or targetChar:FindFirstChild("Head")
+	end
+
+	local function spawnExplodeMissile(spawnCFrame)
+		local toysFolder = getExplodeToysFolder()
+		if not toysFolder or not SpawnToyRF then
+			return nil
+		end
+		local waitStart = tick()
+		repeat
+			task.wait()
+		until not ExplodeTargetActive or (not LocalPlayer:FindFirstChild("CanSpawnToy") or LocalPlayer.CanSpawnToy.Value) or (tick() - waitStart > 2)
+
+		if not ExplodeTargetActive then
+			return nil
+		end
+
+		local startTime = tick()
+		local spawned = nil
+
+		task.spawn(function()
+			while not spawned and ExplodeTargetActive and (tick() - startTime) <= 1.5 do
+				pcall(function()
+					SpawnToyRF:InvokeServer("BombMissile", spawnCFrame, Vector3.zero)
+				end)
+				task.wait(0.1)
+			end
+		end)
+
+		local hasPlot, plotItems = getExplodePlot()
+		if hasPlot and plotItems then
+			spawned = plotItems:WaitForChild("BombMissile", 1.5)
+		end
+		if not spawned then
+			spawned = toysFolder:WaitForChild("BombMissile", 1.5)
+		end
+		return spawned
+	end
+
+	local function destroyExplodeMissile(missile)
+		if missile and missile.Parent and DeleteToyRE then
+			pcall(function()
+				DeleteToyRE:FireServer(missile)
+			end)
+		end
+	end
+
+	local function hasExplodeOwner(part)
+		if not part or not part.Parent then
+			return false
+		end
+		local ownerObj = part:FindFirstChild("PartOwner")
+		return ownerObj and ownerObj.Value == LocalPlayer.Name
+	end
+
+	local function claimExplodeControl(controlPart, referencePart, humanoid, returnCFrame)
+		if not controlPart or not controlPart.Parent or not referencePart or not referencePart.Parent then
+			return false
+		end
+		if hasExplodeOwner(controlPart) then
+			return true
+		end
+		local savedCF = returnCFrame or referencePart.CFrame
+		local deadline = tick() + 4
+		while ExplodeTargetActive and controlPart and controlPart.Parent and referencePart and referencePart.Parent and humanoid and humanoid.Health > 0 and tick() < deadline do
+			if hasExplodeOwner(controlPart) then
+				referencePart.CFrame = savedCF
+				referencePart.AssemblyLinearVelocity = Vector3.zero
+				referencePart.AssemblyAngularVelocity = Vector3.zero
+				return true
+			end
+			referencePart.CFrame = controlPart.CFrame * CFrame.new(0, -1.5, 3)
+			referencePart.AssemblyLinearVelocity = Vector3.zero
+			referencePart.AssemblyAngularVelocity = Vector3.zero
+			pcall(function()
+				if setNetworkOwnerEvent then
+					setNetworkOwnerEvent:FireServer(controlPart, controlPart.CFrame)
+				end
+			end)
+			task.wait(0.05)
+		end
+		if referencePart and referencePart.Parent then
+			referencePart.CFrame = savedCF
+			referencePart.AssemblyLinearVelocity = Vector3.zero
+			referencePart.AssemblyAngularVelocity = Vector3.zero
+		end
+		return hasExplodeOwner(controlPart)
+	end
+
+	local function updateLaserBeam(laserPart, fromPos, toPos)
+		if not laserPart or not laserPart.Parent then
+			return
+		end
+		local delta = toPos - fromPos
+		local dist = delta.Magnitude
+		if dist < 0.01 then
+			laserPart.Size = Vector3.new(1, 1, 0.05)
+			laserPart.CFrame = CFrame.new(fromPos)
+			return
+		end
+		laserPart.Size = Vector3.new(1, 1, dist)
+		laserPart.CFrame = CFrame.lookAt(fromPos + (delta * 0.5), toPos)
+	end
+
+	local function traceThickLaser(fromPos, toPos, ignoreInstances)
+		local delta = toPos - fromPos
+		local totalDist = delta.Magnitude
+		if totalDist < 0.05 then
+			return false, totalDist, nil
+		end
+
+		local dir = delta.Unit
+		local lookCF = CFrame.lookAt(fromPos, toPos)
+		local rightV = lookCF.RightVector
+		local upV = lookCF.UpVector
+		local halfBeam = 0.5
+
+		local rayParams = RaycastParams.new()
+		rayParams.FilterType = Enum.RaycastFilterType.Exclude
+		rayParams.FilterDescendantsInstances = ignoreInstances or {}
+
+		local offsets = {
+			Vector3.zero,
+			rightV * halfBeam,
+			-rightV * halfBeam,
+			upV * halfBeam,
+			-upV * halfBeam,
+			(rightV + upV).Unit * halfBeam,
+			(-rightV + upV).Unit * halfBeam,
+			(rightV - upV).Unit * halfBeam,
+			(-rightV - upV).Unit * halfBeam,
+		}
+
+		local blocked = false
+		local nearestDist = totalDist
+		local hitInstance = nil
+
+		for _, off in ipairs(offsets) do
+			local hit = workspace:Raycast(fromPos + off, dir * totalDist, rayParams)
+			if hit then
+				blocked = true
+				if hit.Distance < nearestDist then
+					nearestDist = hit.Distance
+					hitInstance = hit.Instance
+				end
+			end
+		end
+
+		return blocked, nearestDist, hitInstance
+	end
+
+	local function getDetourDirection(fromPos, targetPos, hitDist, hitInstance, ignoreInstances)
+		local toTarget = targetPos - fromPos
+		local distToTarget = toTarget.Magnitude
+		if distToTarget < 0.05 then
+			return Vector3.zero
+		end
+
+		local directDir = toTarget.Unit
+		local lookCF = CFrame.lookAt(fromPos, targetPos)
+		local rightVec = lookCF.RightVector
+		local upVec = lookCF.UpVector
+
+		local extraSpan = 0
+		if hitInstance and hitInstance:IsA("BasePart") then
+			local maxExtent = math.max(hitInstance.Size.X, hitInstance.Size.Y, hitInstance.Size.Z)
+			extraSpan = math.clamp(maxExtent * 0.55, 0, 45)
+		end
+
+		local bypassDist = math.clamp((hitDist or 10) + 6 + extraSpan, 8, 55)
+		local stepOffsets = {
+			rightVec * bypassDist,
+			-rightVec * bypassDist,
+			upVec * bypassDist,
+			-upVec * bypassDist,
+			(rightVec + upVec).Unit * bypassDist,
+			(-rightVec + upVec).Unit * bypassDist,
+			(rightVec - upVec).Unit * bypassDist,
+			(-rightVec - upVec).Unit * bypassDist,
+		}
+
+		local bestDir = directDir
+		local bestScore = -math.huge
+
+		for _, offset in ipairs(stepOffsets) do
+			local waypoint = fromPos + (directDir * math.min(distToTarget, bypassDist)) + offset
+			local toWay = waypoint - fromPos
+			if toWay.Magnitude > 0.05 then
+				local candDir = toWay.Unit
+				local wayBlocked, wayClearDist = traceThickLaser(fromPos, waypoint, ignoreInstances)
+				local fromWayBlocked = traceThickLaser(waypoint, targetPos, ignoreInstances)
+
+				local clearance = wayBlocked and wayClearDist or (toWay.Magnitude + 10)
+				local directBonus = (not fromWayBlocked) and 35 or 0
+				local alignment = candDir:Dot(directDir) * 14
+				local progress = (distToTarget - (targetPos - waypoint).Magnitude) * 1.8
+				local score = clearance * 2.0 + directBonus + alignment + progress
+
+				if score > bestScore then
+					bestScore = score
+					bestDir = candDir
+				end
+			end
+		end
+
+		return bestDir
+	end
+
+	local function runSingleExplodeCycle(targetPlayer)
+		if not ExplodeTargetActive or not targetPlayer or not targetPlayer.Parent then
+			return
+		end
+		local myChar = LocalPlayer.Character
+		local myHRP = myChar and myChar:FindFirstChild("HumanoidRootPart")
+		local myHum = myChar and myChar:FindFirstChildOfClass("Humanoid")
+		if not myHRP or not myHum or myHum.Health <= 0 then
+			return
+		end
+
+		local returnCF = myHRP.CFrame
+		local toysFolder = getExplodeToysFolder()
+		if toysFolder then
+			for _, item in ipairs(toysFolder:GetChildren()) do
+				if item.Name == "BombMissile" or item.Name == "ExplodeTargetMissile" then
+					destroyExplodeMissile(item)
+				end
+			end
+		end
+
+		local missile = spawnExplodeMissile(returnCF * CFrame.new(0, 12, 16))
+		if not missile or not ExplodeTargetActive then
+			destroyExplodeMissile(missile)
+			return
+		end
+		missile.Name = "ExplodeTargetMissile"
+
+		local controlPart = missile:WaitForChild("Part", 1.5)
+		local orientingPart = missile:WaitForChild("OrientingPart", 1.5)
+		if not controlPart or not orientingPart or not ExplodeTargetActive then
+			destroyExplodeMissile(missile)
+			return
+		end
+
+		if not claimExplodeControl(controlPart, myHRP, myHum, returnCF) or not ExplodeTargetActive then
+			destroyExplodeMissile(missile)
+			return
+		end
+
+		local laserPart = Instance.new("Part")
+		laserPart.Name = "ExplodeTargetLaser"
+		laserPart.Anchored = true
+		laserPart.CanCollide = false
+		laserPart.CanQuery = false
+		laserPart.CanTouch = false
+		laserPart.Transparency = 1
+		laserPart.Material = Enum.Material.Neon
+		laserPart.Size = Vector3.new(1, 1, 1)
+		laserPart.Parent = workspace
+
+		local bv = Instance.new("BodyVelocity")
+		bv.Name = "ExplodeTargetBV"
+		bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+		bv.P = 12500
+		bv.Velocity = Vector3.zero
+		bv.Parent = orientingPart
+
+		local bg = Instance.new("BodyGyro")
+		bg.Name = "ExplodeTargetBG"
+		bg.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
+		bg.D = 1000
+		bg.P = 90000
+		bg.Parent = orientingPart
+
+		local strikeStart = tick()
+		while ExplodeTargetActive and missile and missile.Parent and orientingPart and orientingPart.Parent and controlPart and controlPart.Parent and (tick() - strikeStart) < 10 do
+			if not targetPlayer or not targetPlayer.Parent or not targetPlayer.Character then
+				break
+			end
+			local tChar = targetPlayer.Character
+			local tTorso = getTargetTorsoPart(tChar)
+			local tHum = tChar:FindFirstChildOfClass("Humanoid")
+			if not tTorso or not tHum or tHum.Health <= 0 then
+				break
+			end
+
+			local curChar = LocalPlayer.Character
+			local curHRP = curChar and curChar:FindFirstChild("HumanoidRootPart")
+			local curHum = curChar and curChar:FindFirstChildOfClass("Humanoid")
+			if not curHRP or not curHum or curHum.Health <= 0 then
+				break
+			end
+
+			if not hasExplodeOwner(controlPart) then
+				bv.Velocity = Vector3.zero
+				if not claimExplodeControl(controlPart, curHRP, curHum, returnCF) then
+					break
+				end
+			end
+
+			local aimPos = tTorso.Position
+			local fromPos = orientingPart.Position
+			local dist = (aimPos - fromPos).Magnitude
+			local currentSpeed = getSteppedMissileSpeed(dist)
+
+			updateLaserBeam(laserPart, fromPos, aimPos)
+
+			local ignoreList = { curChar, tChar, missile, toysFolder, laserPart }
+			local blocked, hitDist, hitInstance = traceThickLaser(fromPos, aimPos, ignoreList)
+			local moveDir = (aimPos - fromPos).Magnitude > 0.05 and (aimPos - fromPos).Unit or Vector3.zero
+
+			if blocked then
+				moveDir = getDetourDirection(fromPos, aimPos, hitDist, hitInstance, ignoreList)
+			end
+
+			if moveDir.Magnitude > 0.01 then
+				bg.CFrame = CFrame.lookAt(fromPos, fromPos + moveDir) * CFrame.Angles(-math.pi / 2, 0, math.pi / 2)
+				bv.Velocity = moveDir * currentSpeed
+			end
+
+			if dist <= 4 then
+				task.wait(0.08)
+				break
+			end
+
+			RunService.Heartbeat:Wait()
+		end
+
+		if bv and bv.Parent then
+			bv:Destroy()
+		end
+		if bg and bg.Parent then
+			bg:Destroy()
+		end
+		if laserPart and laserPart.Parent then
+			laserPart:Destroy()
+		end
+		destroyExplodeMissile(missile)
+	end
+
+	ExplodeTargetToggle = TargetTab:CreateToggle({
+		Name = "explode target",
+		CurrentValue = false,
+		Flag = "ExplodeTargetToggle",
+		Callback = function(Value)
+			ExplodeTargetActive = Value
+			if ExplodeTargetThread then
+				pcall(task.cancel, ExplodeTargetThread)
+				ExplodeTargetThread = nil
+			end
+
+			if not Value then
+				local toysFolder = getExplodeToysFolder()
+				if toysFolder then
+					for _, item in ipairs(toysFolder:GetChildren()) do
+						if item.Name == "ExplodeTargetMissile" then
+							destroyExplodeMissile(item)
+						end
+					end
+				end
+				for _, obj in ipairs(workspace:GetChildren()) do
+					if obj.Name == "ExplodeTargetLaser" then
+						obj:Destroy()
+					end
+				end
+				return
+			end
+
+			if not SelectedTargetPlayer or SelectedTargetPlayer.Parent ~= Players then
+				Rayfield:Notify({
+					Title = "Explode Target",
+					Content = "Select a target player first!",
+					Duration = 3
+				})
+				ExplodeTargetActive = false
+				task.spawn(function()
+					pcall(function()
+						ExplodeTargetToggle:Set(false)
+					end)
+				end)
+				return
+			end
+
+			ExplodeTargetThread = task.spawn(function()
+				while ExplodeTargetActive do
+					if not SelectedTargetPlayer or SelectedTargetPlayer.Parent ~= Players then
+						ExplodeTargetActive = false
+						task.spawn(function()
+							pcall(function()
+								ExplodeTargetToggle:Set(false)
+							end)
+						end)
+						break
+					end
+					runSingleExplodeCycle(SelectedTargetPlayer)
+					task.wait(0.25)
+				end
+				ExplodeTargetThread = nil
+			end)
+		end
+	})
+end
+
+-- extra defence
+
+local PhysicsService = game:GetService("PhysicsService")
+local antiFlingNoclipTask = nil
+local antiFlingCharAddedConn = nil
+local antiFlingSavedCollide = {}
+
+local function applyNoclipState(char, noclipEnabled)
+	if not char then return end
+	if noclipEnabled then
+		for _, part in ipairs(char:GetDescendants()) do
+			if part:IsA("BasePart") then
+				if antiFlingSavedCollide[part] == nil then
+					antiFlingSavedCollide[part] = part.CanCollide
+				end
+				part.CanCollide = false
+				pcall(function()
+					PhysicsService:SetPartCollisionGroup(part, "PlotPlayers")
+				end)
+			end
+		end
+	else
+		local inOwned = LocalPlayer:FindFirstChild("InOwnedPlot")
+		local groupName = (inOwned and inOwned.Value) and "PlotPlayers" or "Players"
+		for _, part in ipairs(char:GetDescendants()) do
+			if part:IsA("BasePart") then
+				local prevCollide = antiFlingSavedCollide[part]
+				if prevCollide ~= nil then
+					part.CanCollide = prevCollide
+				elseif part.Name ~= "HumanoidRootPart" then
+					part.CanCollide = true
+				end
+				pcall(function()
+					PhysicsService:SetPartCollisionGroup(part, groupName)
+				end)
+			end
+		end
+		table.clear(antiFlingSavedCollide)
+	end
+end
+
+local function setAntiFlingNoclip(enabled)
+	States.AntiFlingNoclip = enabled
+	if antiFlingNoclipTask then
+		task.cancel(antiFlingNoclipTask)
+		antiFlingNoclipTask = nil
+	end
+	if antiFlingCharAddedConn then
+		antiFlingCharAddedConn:Disconnect()
+		antiFlingCharAddedConn = nil
+	end
+
+	if enabled then
+		antiFlingCharAddedConn = LocalPlayer.CharacterAdded:Connect(function(newChar)
+			table.clear(antiFlingSavedCollide)
+			task.wait(0.1)
+			if States.AntiFlingNoclip then
+				applyNoclipState(newChar, true)
+			end
+		end)
+
+		antiFlingNoclipTask = task.spawn(function()
+			while States.AntiFlingNoclip do
+				applyNoclipState(LocalPlayer.Character, true)
+				task.wait(0.1)
+			end
+		end)
+	else
+		applyNoclipState(LocalPlayer.Character, false)
+	end
+end
+
+AntiTab:CreateToggle({
+	Name = "Anti-Fling (Noclip)",
+	CurrentValue = false,
+	Flag = "AntiFlingNoclipToggle",
+	Callback = function(Value)
+		setAntiFlingNoclip(Value)
+	end
+})
+
+local antiBlobKillTask = nil
+
+AntiTab:CreateToggle({
+	Name = "Anti-Blob (Kill)",
+	CurrentValue = false,
+	Flag = "AntiBlobKillToggle",
+	Callback = function(Value)
+		States.AntiBlobKill = Value
+		if Value then
+			antiBlobKillTask = task.spawn(function()
+				while States.AntiBlobKill do
+					local char = LocalPlayer.Character
+					local hum = char and char:FindFirstChildOfClass("Humanoid")
+					local hrp = char and char:FindFirstChild("HumanoidRootPart")
+					if hum and hrp and hum.Health > 0 then
+						hum.Sit = true
+						pcall(function()
+							hum:ChangeState(Enum.HumanoidStateType.Running)
+						end)
+						local cam = Workspace.CurrentCamera
+						if cam then
+							local lookVec = cam.CFrame.LookVector
+							hrp.CFrame = CFrame.new(hrp.Position, hrp.Position + Vector3.new(lookVec.X, 0, lookVec.Z))
+						end
+					end
+					task.wait()
+				end
+			end)
+		else
+			if antiBlobKillTask then
+				task.cancel(antiBlobKillTask)
+				antiBlobKillTask = nil
+			end
+			local char = LocalPlayer.Character
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			if hum and hum.Health > 0 then
+				hum.Sit = false
+				pcall(function()
+					hum:ChangeState(Enum.HumanoidStateType.Running)
+				end)
+			end
+		end
+	end
+})
+
+local antiBlobAuraConn = nil
+
+AntiTab:CreateToggle({
+	Name = "Anti-Blob (Aura)",
+	CurrentValue = false,
+	Flag = "AntiBlobAuraToggle",
+	Callback = function(enabled)
+		States.AntiBlobAura = enabled
+		if enabled then
+			if antiBlobAuraConn then
+				antiBlobAuraConn:Disconnect()
+				antiBlobAuraConn = nil
+			end
+			antiBlobAuraConn = RunService.Heartbeat:Connect(function()
+				if not States.AntiBlobAura then return end
+				local myChar = LocalPlayer.Character
+				local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+				if not myRoot then return end
+				for _, player in ipairs(Players:GetPlayers()) do
+					if player ~= LocalPlayer and player.Character then
+						local pRoot = player.Character:FindFirstChild("HumanoidRootPart")
+						local pHum = player.Character:FindFirstChildOfClass("Humanoid")
+						if pRoot and pHum and pHum.SeatPart then
+							local seatParent = pHum.SeatPart.Parent
+							if seatParent and seatParent.Name == "CreatureBlobman" then
+								if (pRoot.Position - myRoot.Position).Magnitude <= 25 then
+									pcall(function()
+										if setNetworkOwnerEvent then
+											setNetworkOwnerEvent:FireServer(pRoot, pRoot.CFrame)
+										end
+									end)
+								end
+							end
+						end
+					end
+				end
+			end)
+		else
+			if antiBlobAuraConn then
+				antiBlobAuraConn:Disconnect()
+				antiBlobAuraConn = nil
+			end
+		end
+	end
+})
+
+local bypassRunning = false
+local bypassCameraPart = nil
+local bypassLastCFrame = nil
+local bypassOriginalFallen = nil
+
+AntiTab:CreateToggle({
+	Name = "Anti-Kill (Bypass)",
+	CurrentValue = false,
+	Flag = "AntiKillBypassToggle",
+	Callback = function(state)
+		States.AntiKillBypass = state
+		if state then
+			if bypassRunning then return end
+			bypassRunning = true
+			bypassOriginalFallen = Workspace.FallenPartsDestroyHeight
+			Workspace.FallenPartsDestroyHeight = 0 / 0
+			local cam = Workspace.CurrentCamera
+			if cam then
+				if bypassCameraPart then
+					bypassCameraPart:Destroy()
+					bypassCameraPart = nil
+				end
+				bypassCameraPart = Instance.new("Part")
+				bypassCameraPart.Name = "BypassCameraTarget"
+				bypassCameraPart.Size = Vector3.new(1, 1, 1)
+				bypassCameraPart.Transparency = 1
+				bypassCameraPart.Anchored = true
+				bypassCameraPart.CanCollide = false
+				local char = LocalPlayer.Character
+				local root = char and char:FindFirstChild("HumanoidRootPart")
+				if root then
+					bypassCameraPart.CFrame = root.CFrame
+					bypassLastCFrame = root.CFrame
+				elseif bypassLastCFrame then
+					bypassCameraPart.CFrame = bypassLastCFrame
+				else
+					bypassCameraPart.CFrame = CFrame.new()
+				end
+				bypassCameraPart.Parent = Workspace
+				cam.CameraSubject = bypassCameraPart
+				cam.CameraType = Enum.CameraType.Custom
+			end
+			task.spawn(function()
+				while bypassRunning do
+					local char = LocalPlayer.Character
+					local root = char and char:FindFirstChild("HumanoidRootPart")
+					if not char or not root then
+						task.wait(0.5)
+					else
+						if not bypassLastCFrame then
+							bypassLastCFrame = root.CFrame
+						end
+						local original = root.CFrame
+						local startTime = tick()
+						local radius = 10000
+						while tick() - startTime < 1 and bypassRunning do
+							if not LocalPlayer.Character or not root.Parent then
+								break
+							end
+							local t = tick() * 12
+							local x = math.cos(t) * radius
+							local z = math.sin(t) * radius
+							root.CFrame = original + Vector3.new(x, -10000, z)
+							RunService.RenderStepped:Wait()
+						end
+						if bypassRunning and root and root.Parent then
+							root.CFrame = original
+						end
+					end
+					task.wait(0.0001)
+				end
+			end)
+		else
+			bypassRunning = false
+			local char = LocalPlayer.Character
+			if char and bypassLastCFrame then
+				local root = char:FindFirstChild("HumanoidRootPart")
+				if root then
+					root.CFrame = bypassLastCFrame
+				end
+			end
+			if bypassOriginalFallen then
+				Workspace.FallenPartsDestroyHeight = bypassOriginalFallen
+			else
+				Workspace.FallenPartsDestroyHeight = -100
+			end
+			local cam = Workspace.CurrentCamera
+			if cam then
+				local hum = char and char:FindFirstChildOfClass("Humanoid")
+				if hum then
+					cam.CameraSubject = hum
+				end
+				cam.CameraType = Enum.CameraType.Custom
+			end
+			if bypassCameraPart then
+				bypassCameraPart:Destroy()
+				bypassCameraPart = nil
+			end
+		end
+	end
+})
+
+local antiKillTask = nil
+local antiKillStomp = false
+local antiKillCooldownEnd = 0
+local antiKillStompEnd = 0
+local antiKillStepConn = nil
+local antiKillHeartConn = nil
+local antiKillSavedHum = {}
+local antiKillSavedParts = {}
+local antiKillSavedJoints = {}
+local antiKillSavedRootCF = nil
+
+local function getCharBaseParts(model)
+	local parts = {}
+	if not model then return parts end
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") then
+			table.insert(parts, d)
+		end
+	end
+	return parts
+end
+
+local function endAntiKillStomp()
+	if not antiKillStomp then return end
+	antiKillStomp = false
+	if antiKillStepConn then antiKillStepConn:Disconnect() antiKillStepConn = nil end
+	if antiKillHeartConn then antiKillHeartConn:Disconnect() antiKillHeartConn = nil end
+	local char = LocalPlayer.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local rp = char and char:FindFirstChild("HumanoidRootPart")
+	if hum then
+		hum.WalkSpeed = antiKillSavedHum.WalkSpeed or 16
+		hum.JumpPower = antiKillSavedHum.JumpPower or 50
+		hum.JumpHeight = antiKillSavedHum.JumpHeight or 7.2
+		hum.AutoRotate = antiKillSavedHum.AutoRotate ~= false
+		hum.PlatformStand = antiKillSavedHum.PlatformStand or false
+	end
+	if char then
+		for _, p in ipairs(getCharBaseParts(char)) do
+			local saved = antiKillSavedParts[p]
+			if saved then
+				p.Anchored = saved.Anchored
+				pcall(function() p.CFrame = saved.CFrame end)
+			else
+				p.Anchored = false
+			end
+			p.AssemblyLinearVelocity = Vector3.zero
+			p.AssemblyAngularVelocity = Vector3.zero
+		end
+		local rj = char:FindFirstChild("RootJoint")
+		if rj and antiKillSavedJoints[rj] then
+			local s = antiKillSavedJoints[rj]
+			pcall(function()
+				rj.C0 = s.C0
+				rj.C1 = s.C1
+			end)
+		end
+	end
+	if rp then
+		rp.AssemblyLinearVelocity = Vector3.zero
+		rp.AssemblyAngularVelocity = Vector3.zero
+	end
+	antiKillSavedParts = {}
+	antiKillSavedJoints = {}
+	antiKillSavedRootCF = nil
+	antiKillCooldownEnd = tick() + 0.15
+end
+
+AntiTab:CreateToggle({
+	Name = "Anti-Kill",
+	CurrentValue = false,
+	Flag = "AntiKillMainToggle",
+	Callback = function(Value)
+		States.AntiKillMain = Value
+		if Value then
+			antiKillTask = task.spawn(function()
+				while States.AntiKillMain do
+					pcall(function()
+						local char = LocalPlayer.Character
+						if not char then return end
+						local grabbed = false
+						local grabbedPart = nil
+						for _, part in ipairs(char:GetChildren()) do
+							local owner = part:FindFirstChild("PartOwner")
+							if owner and owner.Value ~= "" then
+								grabbed = true
+								grabbedPart = part
+								break
+							end
+						end
+						local ragdolled = false
+						local humForState = char:FindFirstChildOfClass("Humanoid")
+						if humForState then
+							local state = humForState:GetState()
+							if state == Enum.HumanoidStateType.Ragdoll
+								or state == Enum.HumanoidStateType.Physics
+								or state == Enum.HumanoidStateType.FallingDown then
+								ragdolled = true
+							end
+						end
+						if (grabbed or ragdolled) and not antiKillStomp and tick() >= antiKillCooldownEnd then
+							local hum = char:FindFirstChildOfClass("Humanoid")
+							local root = char:FindFirstChild("HumanoidRootPart")
+							if hum and root then
+								antiKillStomp = true
+								antiKillStompEnd = tick() + 0.45
+								antiKillSavedHum = {
+									WalkSpeed = hum.WalkSpeed,
+									JumpPower = hum.JumpPower,
+									JumpHeight = hum.JumpHeight,
+									AutoRotate = hum.AutoRotate,
+									PlatformStand = hum.PlatformStand,
+								}
+								antiKillSavedParts = {}
+								for _, p in ipairs(getCharBaseParts(char)) do
+									antiKillSavedParts[p] = {
+										Anchored = p.Anchored,
+										CFrame = p.CFrame,
+									}
+									p.Anchored = true
+									p.AssemblyLinearVelocity = Vector3.zero
+									p.AssemblyAngularVelocity = Vector3.zero
+								end
+								antiKillSavedJoints = {}
+								local rj = char:FindFirstChild("RootJoint")
+								if rj then
+									antiKillSavedJoints[rj] = { C0 = rj.C0, C1 = rj.C1 }
+								end
+								antiKillSavedRootCF = root.CFrame
+								hum.WalkSpeed = 0
+								hum.JumpPower = 0
+								hum.JumpHeight = 0
+								hum.AutoRotate = false
+								hum.PlatformStand = true
+								root.Anchored = true
+
+								local function applyStompFrame()
+									if not antiKillStomp then return end
+									local c = LocalPlayer.Character
+									local h = c and c:FindFirstChildOfClass("Humanoid")
+									local r = c and c:FindFirstChild("HumanoidRootPart")
+									if not h or not r then return end
+									for _, p in ipairs(getCharBaseParts(c)) do
+										p.Anchored = true
+										p.AssemblyLinearVelocity = Vector3.zero
+										p.AssemblyAngularVelocity = Vector3.zero
+										local saved = antiKillSavedParts[p]
+										if saved then
+											pcall(function() p.CFrame = saved.CFrame end)
+										end
+									end
+									if antiKillSavedRootCF then
+										r.CFrame = antiKillSavedRootCF
+									end
+									h.PlatformStand = true
+								end
+
+								if antiKillStepConn then antiKillStepConn:Disconnect() end
+								if antiKillHeartConn then antiKillHeartConn:Disconnect() end
+
+								antiKillStepConn = RunService.Stepped:Connect(function()
+									if not antiKillStomp then return end
+									applyStompFrame()
+									if tick() >= antiKillStompEnd then
+										endAntiKillStomp()
+									end
+								end)
+
+								antiKillHeartConn = RunService.Heartbeat:Connect(function()
+									if not antiKillStomp then return end
+									applyStompFrame()
+								end)
+							end
+						end
+						if grabbed then
+							if struggleEvent then
+								struggleEvent:FireServer(LocalPlayer)
+							end
+							local hum = char:FindFirstChildOfClass("Humanoid")
+							local rootPart = char:FindFirstChild("HumanoidRootPart")
+							if hum and rootPart and ragdollRemoteEvent then
+								ragdollRemoteEvent:FireServer(rootPart, 0.00000000001)
+							end
+							if grabbedPart and grabbedPart:FindFirstChild("PartOwner") then
+								grabbedPart.PartOwner.Value = ""
+							end
+							if hum and not antiKillStomp then
+								hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
+								hum.AutoRotate = true
+								if hum.Sit then hum.Sit = false end
+							end
+						end
+					end)
+					task.wait()
+				end
+			end)
+		else
+			if antiKillTask then
+				task.cancel(antiKillTask)
+				antiKillTask = nil
+			end
+			endAntiKillStomp()
+			local char = LocalPlayer.Character
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			if hum then
+				hum.PlatformStand = false
+			end
+		end
+	end
+})
+
+-- server tab
+
+local ServerTab = Window:CreateTab("server", 4483362458)
+
+local ServerWhitelistEnabled = false
+local ServerWhitelistedPlayers = {}
+local ServerKickAllV2Active = false
+local ServerKillAllBlobActive = false
+local ServerFireAllActive = false
+local ServerBananaAllActive = false
+local ServerBlackAllActive = false
+
+local function IsPlayerInSafeZone(plr)
+	if not plr then return false end
+	local plotItems = Workspace:FindFirstChild("PlotItems")
+	local playersInPlots = plotItems and plotItems:FindFirstChild("PlayersInPlots")
+	if playersInPlots and playersInPlots:FindFirstChild(plr.Name) then
+		return true
+	end
+	local inPlotObj = plr:FindFirstChild("InPlot")
+	if inPlotObj and inPlotObj:IsA("BoolValue") and inPlotObj.Value then
+		return true
+	end
+	local char = plr.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	local plotsFolder = Workspace:FindFirstChild("Plots")
+	if hrp and plotsFolder then
+		for _, plot in ipairs(plotsFolder:GetChildren()) do
+			local plotArea = plot:FindFirstChild("PlotArea")
+			if plotArea and plotArea:IsA("BasePart") then
+				local rel = plotArea.CFrame:PointToObjectSpace(hrp.Position)
+				local halfSize = plotArea.Size * 0.5
+				if math.abs(rel.X) <= halfSize.X and math.abs(rel.Y) <= halfSize.Y + 15 and math.abs(rel.Z) <= halfSize.Z then
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+
+local function ShouldSkipServerTarget(plr)
+	if not plr or plr == LocalPlayer then
+		return true
+	end
+	if ServerWhitelistEnabled and ServerWhitelistedPlayers[plr.Name] then
+		return true
+	end
+	if IsPlayerInSafeZone(plr) then
+		return true
+	end
+	return false
+end
+
+local function GetServerWhitelistOptions()
+	local list = {}
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LocalPlayer then
+			table.insert(list, plr.DisplayName .. " (" .. plr.Name .. ")")
+		end
+	end
+	return list
+end
+
+local ServerWhitelistDropdown = ServerTab:CreateDropdown({
+	Name = "White List Players",
+	Options = GetServerWhitelistOptions(),
+	CurrentOption = {},
+	MultipleOptions = true,
+	Flag = "ServerWhitelistDropdown",
+	Callback = function(Options)
+		table.clear(ServerWhitelistedPlayers)
+		if typeof(Options) == "table" then
+			for _, item in ipairs(Options) do
+				local username = string.match(tostring(item), "%((.-)%)") or tostring(item)
+				if username ~= "" then
+					ServerWhitelistedPlayers[username] = true
+				end
+			end
+		elseif typeof(Options) == "string" and Options ~= "" then
+			local username = string.match(Options, "%((.-)%)") or Options
+			ServerWhitelistedPlayers[username] = true
+		end
+	end
+})
+
+ServerTab:CreateButton({
+	Name = "Refresh White List Players",
+	Callback = function()
+		ServerWhitelistDropdown:Refresh(GetServerWhitelistOptions())
+	end
+})
+
+ServerTab:CreateToggle({
+	Name = "Enable White List",
+	CurrentValue = false,
+	Flag = "ServerEnableWhitelistToggle",
+	Callback = function(Value)
+		ServerWhitelistEnabled = Value
+	end
+})
+
+Players.PlayerAdded:Connect(function()
+	ServerWhitelistDropdown:Refresh(GetServerWhitelistOptions())
+end)
+
+Players.PlayerRemoving:Connect(function(plr)
+	ServerWhitelistedPlayers[plr.Name] = nil
+	ServerWhitelistDropdown:Refresh(GetServerWhitelistOptions())
+end)
+
+local function GetServerBlobman()
+	local char = LocalPlayer.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if hum and hum.SeatPart and hum.SeatPart.Parent and hum.SeatPart.Parent.Name == "CreatureBlobman" then
+		return hum.SeatPart.Parent
+	end
+	local toysFolder = Workspace:FindFirstChild(LocalPlayer.Name .. "SpawnedInToys")
+	local ownBlob = toysFolder and toysFolder:FindFirstChild("CreatureBlobman")
+	if ownBlob then
+		return ownBlob
+	end
+	for _, obj in ipairs(Workspace:GetDescendants()) do
+		if obj:IsA("Model") and obj.Name == "CreatureBlobman" and obj:FindFirstChild("VehicleSeat") then
+			return obj
+		end
+	end
+	return nil
+end
+
+local function SpawnAndSitServerBlobman()
+	local char = LocalPlayer.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hrp or not hum then return nil end
+
+	local blob = GetServerBlobman()
+	if not blob and SpawnToyRF then
+		local waitSpawn = 0
+		while LocalPlayer:FindFirstChild("CanSpawnToy") and not LocalPlayer.CanSpawnToy.Value and waitSpawn < 30 do
+			task.wait(0.1)
+			waitSpawn = waitSpawn + 1
+		end
+		pcall(function()
+			SpawnToyRF:InvokeServer("CreatureBlobman", hrp.CFrame * CFrame.new(0, 0, -4), Vector3.zero)
+		end)
+		local startWait = tick()
+		repeat
+			task.wait(0.05)
+			blob = GetServerBlobman()
+		until blob or (tick() - startWait) > 2.5
+	end
+
+	if not blob then return nil end
+	local seat = blob:FindFirstChild("VehicleSeat") or blob:FindFirstChildWhichIsA("VehicleSeat", true)
+	if not seat then return nil end
+
+	if not hum.Sit or hum.SeatPart ~= seat then
+		if seat.Occupant and seat.Occupant ~= hum then
+			pcall(function() seat.Occupant.Jump = true end)
+			task.wait(0.1)
+		end
+		local sitStart = tick()
+		while tick() - sitStart < 0.8 do
+			if not blob or not blob.Parent then break end
+			hrp.CFrame = seat.CFrame + Vector3.new(0, 2, 0)
+			pcall(function() seat:Sit(hum) end)
+			if hum.Sit and hum.SeatPart == seat then break end
+			task.wait(0.03)
+		end
+	end
+
+	if hum.SeatPart and hum.SeatPart.Parent and hum.SeatPart.Parent.Name == "CreatureBlobman" then
+		return hum.SeatPart.Parent
+	end
+	return nil
+end
+
+local function ServerBlobKickAction(blob, targetRoot, side, actionType)
+	if not blob or not targetRoot then return end
+	local scr = blob:FindFirstChild("BlobmanSeatAndOwnerScript") or blob:FindFirstChild("BlobmanSeatAndOwnerScript[old]")
+	local grabRemote = scr and scr:FindFirstChild("CreatureGrab")
+	local releaseRemote = scr and (scr:FindFirstChild("CreatureRelease") or scr:FindFirstChild("CreatureDrop"))
+	local detName = (side == "Left") and "LeftDetector" or "RightDetector"
+	local weldName = (side == "Left") and "LeftWeld" or "RightWeld"
+	local det = blob:FindFirstChild(detName)
+	local weld = det and (det:FindFirstChild(weldName) or det:FindFirstChildWhichIsA("Weld") or det:FindFirstChildWhichIsA("RigidConstraint"))
+
+	pcall(function()
+		if actionType == "Release" then
+			if releaseRemote and weld then
+				releaseRemote:FireServer(weld, targetRoot)
+			end
+			if destroyGrabLineEvent then
+				destroyGrabLineEvent:FireServer(targetRoot)
+			end
+		else
+			if grabRemote and det and weld then
+				grabRemote:FireServer(det, targetRoot, weld)
+			end
+			if createGrabLineEvent then
+				createGrabLineEvent:FireServer(targetRoot, Vector3.zero, targetRoot.Position, false)
+			end
+			if setNetworkOwnerEvent then
+				setNetworkOwnerEvent:FireServer(targetRoot, targetRoot.CFrame)
+			end
+		end
+	end)
+end
+
+ServerTab:CreateToggle({
+	Name = "Kick All (blobman)",
+	CurrentValue = false,
+	Flag = "ServerKickAllV2Toggle",
+	Callback = function(v)
+		ServerKickAllV2Active = v
+		if v then
+			task.spawn(function()
+				local myChar = LocalPlayer.Character
+				local myHRP = myChar and myChar:FindFirstChild("HumanoidRootPart")
+				local myHum = myChar and myChar:FindFirstChildOfClass("Humanoid")
+				if not myHRP or not myHum then
+					ServerKickAllV2Active = false
+					return
+				end
+
+				local MyBlob = SpawnAndSitServerBlobman()
+				if not MyBlob then
+					ServerKickAllV2Active = false
+					return
+				end
+
+				local scr = MyBlob:FindFirstChild("BlobmanSeatAndOwnerScript") or MyBlob:FindFirstChild("BlobmanSeatAndOwnerScript[old]")
+				local CreatureGrab = scr and scr:FindFirstChild("CreatureGrab")
+				local CreatureRelease = scr and (scr:FindFirstChild("CreatureRelease") or scr:FindFirstChild("CreatureDrop"))
+
+				local allPlayers = {}
+				for _, p in ipairs(Players:GetPlayers()) do
+					if not ShouldSkipServerTarget(p) then
+						local tChar = p.Character
+						local tRoot = tChar and tChar:FindFirstChild("HumanoidRootPart")
+						local tHum = tChar and tChar:FindFirstChildOfClass("Humanoid")
+						if tRoot and tHum and tHum.Health > 0 then
+							table.insert(allPlayers, p)
+						end
+					end
+				end
+
+				if #allPlayers == 0 then
+					ServerKickAllV2Active = false
+					return
+				end
+
+				for _, targetPlayer in ipairs(allPlayers) do
+					if not ServerKickAllV2Active then break end
+					if ShouldSkipServerTarget(targetPlayer) then continue end
+					local targetRoot = targetPlayer.Character and targetPlayer.Character:FindFirstChild("HumanoidRootPart")
+					if targetRoot and CreatureGrab and CreatureRelease then
+						myHRP.CFrame = targetRoot.CFrame
+						task.wait(0.02)
+						for i = 1, 3 do
+							pcall(function()
+								CreatureGrab:FireServer(MyBlob.LeftDetector, targetRoot, MyBlob.LeftDetector.LeftWeld)
+								CreatureRelease:FireServer(MyBlob.LeftDetector.LeftWeld, targetRoot)
+							end)
+							if i < 3 then task.wait(0.08) end
+						end
+					end
+				end
+
+				myHRP.CFrame = CFrame.new(0, 100, 0)
+				task.wait(0.1)
+				for _, part in ipairs(MyBlob:GetDescendants()) do
+					if part:IsA("BasePart") then
+						pcall(function() part.Anchored = true end)
+					end
+				end
+				task.wait(0.1)
+
+				local radius = 15
+				for i, targetPlayer in ipairs(allPlayers) do
+					if ShouldSkipServerTarget(targetPlayer) then continue end
+					local targetRoot = targetPlayer.Character and targetPlayer.Character:FindFirstChild("HumanoidRootPart")
+					if targetRoot then
+						local angle = math.rad((i - 1) * (360 / #allPlayers))
+						local x = radius * math.cos(angle)
+						local z = radius * math.sin(angle)
+						targetRoot.CFrame = CFrame.new(x, 110, z)
+					end
+				end
+				task.wait(0.1)
+
+				for _ = 1, 2 do
+					for _, targetPlayer in ipairs(allPlayers) do
+						if ShouldSkipServerTarget(targetPlayer) then continue end
+						local targetRoot = targetPlayer.Character and targetPlayer.Character:FindFirstChild("HumanoidRootPart")
+						if targetRoot then
+							pcall(function()
+								if setNetworkOwnerEvent then
+									setNetworkOwnerEvent:FireServer(targetRoot, CFrame.new(targetRoot.Position))
+								end
+								if destroyGrabLineEvent then
+									destroyGrabLineEvent:FireServer(targetRoot)
+								end
+							end)
+						end
+					end
+					task.wait(0.1)
+				end
+				task.wait(0.3)
+
+				local LeftDetector = MyBlob:FindFirstChild("LeftDetector")
+				local RightDetector = MyBlob:FindFirstChild("RightDetector")
+				for _, targetPlayer in ipairs(allPlayers) do
+					if ShouldSkipServerTarget(targetPlayer) then continue end
+					local targetRoot = targetPlayer.Character and targetPlayer.Character:FindFirstChild("HumanoidRootPart")
+					if targetRoot and CreatureGrab then
+						pcall(function()
+							CreatureGrab:FireServer(LeftDetector, targetRoot, LeftDetector.LeftWeld)
+						end)
+						if RightDetector then
+							pcall(function()
+								CreatureGrab:FireServer(RightDetector, targetRoot, RightDetector.RightWeld)
+							end)
+						end
+					end
+				end
+
+				for _, part in ipairs(MyBlob:GetDescendants()) do
+					if part:IsA("BasePart") then
+						pcall(function() part.Anchored = false end)
+					end
+				end
+
+				ServerKickAllV2Active = false
+			end)
+		end
+	end
+})
+
+ServerTab:CreateToggle({
+	Name = "Kill All (Blobman)",
+	CurrentValue = false,
+	Flag = "ServerKillAllBlobToggle",
+	Callback = function(v)
+		ServerKillAllBlobActive = v
+		if v then
+			task.spawn(function()
+				local MyBlob = SpawnAndSitServerBlobman()
+				if not MyBlob or not MyBlob:FindFirstChild("VehicleSeat") then
+					ServerKillAllBlobActive = false
+					return
+				end
+
+				local safePos = MyBlob.VehicleSeat.CFrame
+
+				while ServerKillAllBlobActive and task.wait() do
+					local mychar = LocalPlayer.Character
+					local myHRP = mychar and mychar:FindFirstChild("HumanoidRootPart")
+					local myhum = mychar and mychar:FindFirstChildOfClass("Humanoid")
+					if not (myhum and myHRP) then continue end
+
+					if not (myhum.Sit and myhum.SeatPart and myhum.SeatPart.Parent and myhum.SeatPart.Parent.Name == "CreatureBlobman") then
+						MyBlob = SpawnAndSitServerBlobman()
+						if not MyBlob then continue end
+					end
+
+					for _, ct in ipairs(Players:GetPlayers()) do
+						if not ServerKillAllBlobActive then break end
+						if ShouldSkipServerTarget(ct) then continue end
+
+						local ctChar = ct.Character
+						if not ctChar then continue end
+						local hum = ctChar:FindFirstChildOfClass("Humanoid")
+						local HRP = ctChar:FindFirstChild("HumanoidRootPart")
+						if not (hum and HRP and hum.Health > 0) then continue end
+
+						hum.BreakJointsOnDeath = false
+						hum.WalkSpeed = 0
+						hum.JumpPower = 0
+
+						local LD = MyBlob:FindFirstChild("LeftDetector")
+						local LW = LD and LD:FindFirstChild("LeftWeld")
+						if not (LD and LW) then continue end
+
+						local savedPos = myHRP.CFrame
+						myHRP.CFrame = HRP.CFrame
+						task.wait(0.03)
+						if hum.SeatPart == nil then
+							if hum.RigType ~= Enum.HumanoidRigType.R15 then
+								hum.RigType = Enum.HumanoidRigType.R15
+							end
+							if hum.RigType ~= Enum.HumanoidRigType.R6 then
+								hum.RigType = Enum.HumanoidRigType.R6
+							end
+							if hum.RigType ~= Enum.HumanoidRigType.R15 then
+								hum.RigType = Enum.HumanoidRigType.R15
+							end
+						end
+						task.wait()
+						for i = 1, 4 do
+							ServerBlobKickAction(MyBlob, HRP, "Left", "Default")
+							task.wait(0.05)
+							ServerBlobKickAction(MyBlob, HRP, "Left", "Release")
+						end
+						hum.Health = 0
+						for i = 1, 4 do
+							ServerBlobKickAction(MyBlob, HRP, "Left", "Default")
+							task.wait(0.05)
+							ServerBlobKickAction(MyBlob, HRP, "Left", "Release")
+						end
+						myHRP.CFrame = savedPos
+					end
+
+					if MyBlob and MyBlob:FindFirstChild("VehicleSeat") then
+						MyBlob.VehicleSeat.CFrame = safePos
+						for _, p in ipairs(MyBlob:GetDescendants()) do
+							if p:IsA("BasePart") then
+								p.AssemblyLinearVelocity = Vector3.zero
+								p.AssemblyAngularVelocity = Vector3.zero
+							end
+						end
+					end
+					task.wait(0.3)
+				end
+			end)
+		end
+	end
+})
+
+ServerTab:CreateToggle({
+	Name = "Fire All",
+	CurrentValue = false,
+	Flag = "ServerFireAllToggle",
+	Callback = function(Value)
+		ServerFireAllActive = Value
+		if Value then
+			task.spawn(function()
+				local toysFolder = Workspace:FindFirstChild(LocalPlayer.Name .. "SpawnedInToys")
+				while ServerFireAllActive do
+					local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+					if not hrp or not SpawnToyRF then
+						task.wait(0.2)
+						continue
+					end
+
+					pcall(function()
+						SpawnToyRF:InvokeServer("Campfire", hrp.CFrame * CFrame.new(0, 3, 4), Vector3.zero)
+					end)
+
+					toysFolder = Workspace:FindFirstChild(LocalPlayer.Name .. "SpawnedInToys")
+					local Fireee = toysFolder and toysFolder:WaitForChild("Campfire", 3)
+					if not Fireee or not ServerFireAllActive then break end
+					Fireee.Name = "CampFireAll"
+
+					task.wait(0.1)
+					if Fireee:FindFirstChild("SoundPart") and setNetworkOwnerEvent then
+						pcall(function()
+							setNetworkOwnerEvent:FireServer(Fireee.SoundPart, hrp.CFrame)
+						end)
+					end
+
+					while ServerFireAllActive and Fireee and Fireee.Parent == toysFolder do
+						for _, v in ipairs(Players:GetPlayers()) do
+							if not ServerFireAllActive or not Fireee or Fireee.Parent ~= toysFolder then break end
+							if ShouldSkipServerTarget(v) then continue end
+							local character = v.Character
+							if not character then continue end
+							local root = character:FindFirstChild("HumanoidRootPart")
+							if not root then continue end
+							if Fireee and Fireee:FindFirstChild("SoundPart") then
+								Fireee.SoundPart.CFrame = root.CFrame
+							end
+							task.wait(0.1)
+						end
+						task.wait(0.05)
+					end
+
+					if not ServerFireAllActive then
+						if Fireee and Fireee.Name == "CampFireAll" and DeleteToyRE then
+							pcall(function() DeleteToyRE:FireServer(Fireee) end)
+						end
+						break
+					end
+				end
+			end)
+		end
+	end
+})
+
+ServerTab:CreateToggle({
+	Name = "Banana All",
+	CurrentValue = false,
+	Flag = "ServerBananaAllToggle",
+	Callback = function(Value)
+		ServerBananaAllActive = Value
+		if Value then
+			task.spawn(function()
+				local banana, SoundPart, AlignPos, Atach
+				local toysFolder = Workspace:FindFirstChild(LocalPlayer.Name .. "SpawnedInToys")
+				while ServerBananaAllActive do
+					task.wait(0.05)
+					local validTargets = {}
+					for _, targetPlr in ipairs(Players:GetPlayers()) do
+						if not ShouldSkipServerTarget(targetPlr) and targetPlr.Character and targetPlr.Character:FindFirstChild("Left Leg") then
+							table.insert(validTargets, targetPlr)
+						end
+					end
+
+					if #validTargets == 0 then
+						task.wait(0.5)
+						continue
+					end
+
+					local targetPlr = validTargets[math.random(1, #validTargets)]
+					local targetLeg = targetPlr.Character:FindFirstChild("Left Leg")
+					local targetAttach = targetLeg and targetLeg:FindFirstChild("LeftFootAttachment")
+					if not targetAttach then continue end
+
+					toysFolder = Workspace:FindFirstChild(LocalPlayer.Name .. "SpawnedInToys")
+					if banana and not banana.Parent then
+						banana = nil
+						SoundPart = nil
+					elseif toysFolder then
+						banana = toysFolder:FindFirstChild("FoodBanana")
+					end
+
+					SoundPart = banana and banana:FindFirstChild("SoundPart")
+					if not SoundPart then
+						if toysFolder and DeleteToyRE then
+							for _, v in pairs(toysFolder:GetChildren()) do
+								if v.Name == "FoodBanana" then
+									pcall(function() DeleteToyRE:FireServer(v) end)
+								end
+							end
+						end
+
+						local inPlot = LocalPlayer:FindFirstChild("InPlot")
+						local inOwnedPlot = LocalPlayer:FindFirstChild("InOwnedPlot")
+						if inPlot and inOwnedPlot and inPlot.Value and not inOwnedPlot.Value then
+							inPlot:GetPropertyChangedSignal("Value"):Wait()
+						end
+						local canSpawn = LocalPlayer:FindFirstChild("CanSpawnToy")
+						if canSpawn and not canSpawn.Value then
+							canSpawn:GetPropertyChangedSignal("Value"):Wait()
+						end
+
+						local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+						if not hrp or not toysFolder or not SpawnToyRF then continue end
+
+						local SpawnCF = hrp.CFrame * CFrame.new(0, 14, 20)
+						local spawnedObject = nil
+						local connection = toysFolder.ChildAdded:Connect(function(child)
+							if child.Name == "FoodBanana" then
+								spawnedObject = child
+							end
+						end)
+
+						pcall(function()
+							SpawnToyRF:InvokeServer("FoodBanana", SpawnCF, Vector3.zero)
+						end)
+
+						local start = tick()
+						repeat task.wait() until spawnedObject or (tick() - start) > 1.5
+						connection:Disconnect()
+						banana = spawnedObject
+						if not banana then continue end
+
+						SoundPart = banana:FindFirstChild("SoundPart") or banana:WaitForChild("SoundPart", 2)
+						if not SoundPart then continue end
+
+						local char = LocalPlayer.Character
+						local holdPart = banana:FindFirstChild("HoldPart") or banana:WaitForChild("HoldPart", 2)
+						if holdPart and char then
+							local holdRemote = holdPart:FindFirstChild("HoldItemRemoteFunction")
+							if holdRemote then
+								pcall(function() holdRemote:InvokeServer(banana, char) end)
+							end
+						end
+
+						local holdEvents = ReplicatedStorage:FindFirstChild("HoldEvents")
+						local useRemote = holdEvents and holdEvents:FindFirstChild("Use")
+						if useRemote then
+							pcall(function() useRemote:FireServer(banana) end)
+						end
+
+						while ServerBananaAllActive and (banana:FindFirstChild("EdiblePart") ~= nil) do
+							task.wait()
+						end
+						if not ServerBananaAllActive then break end
+
+						if useRemote then
+							pcall(function() useRemote:FireServer(banana) end)
+						end
+						if holdPart and char then
+							local dropRemote = holdPart:FindFirstChild("DropItemRemoteFunction")
+							if dropRemote then
+								pcall(function() dropRemote:InvokeServer(banana, char:GetPivot() * CFrame.new(0, 15, -10), Vector3.zero) end)
+							end
+						end
+
+						repeat
+							SoundPart = banana and banana:FindFirstChild("SoundPart")
+							if not SoundPart then break end
+							if setNetworkOwnerEvent then
+								pcall(function() setNetworkOwnerEvent:FireServer(SoundPart, SoundPart.CFrame) end)
+							end
+							task.wait()
+						until not ServerBananaAllActive or not SoundPart or (SoundPart:FindFirstChild("PartOwner") ~= nil)
+						if not ServerBananaAllActive then break end
+
+						if destroyGrabLineEvent then
+							pcall(function() destroyGrabLineEvent:FireServer(SoundPart) end)
+						end
+
+						Atach = Instance.new("Attachment")
+						Atach.Parent = SoundPart
+						AlignPos = Instance.new("AlignPosition")
+						AlignPos.MaxForce = math.huge
+						AlignPos.MaxVelocity = math.huge
+						AlignPos.Responsiveness = 200
+						AlignPos.Parent = SoundPart
+						AlignPos.Attachment0 = Atach
+					end
+
+					local isOwner = true
+					for _, v in pairs(banana:GetChildren()) do
+						if (v:FindFirstChild("PartOwner") ~= nil) and v["PartOwner"].Value ~= LocalPlayer.Name then
+							if DeleteToyRE then pcall(function() DeleteToyRE:FireServer(banana) end) end
+							banana = nil
+							isOwner = false
+							break
+						end
+					end
+					if not isOwner or not banana then continue end
+
+					AlignPos = SoundPart:FindFirstChild("AlignPosition")
+					if not AlignPos then
+						if DeleteToyRE then pcall(function() DeleteToyRE:FireServer(banana) end) end
+						banana = nil
+						continue
+					end
+
+					AlignPos.Attachment1 = targetAttach
+					task.wait(0.3)
+				end
+
+				if banana then
+					if AlignPos then AlignPos:Destroy() end
+					if DeleteToyRE then pcall(function() DeleteToyRE:FireServer(banana) end) end
+				end
+			end)
+		else
+			local toysFolder = Workspace:FindFirstChild(LocalPlayer.Name .. "SpawnedInToys")
+			if toysFolder and DeleteToyRE then
+				for _, v in pairs(toysFolder:GetChildren()) do
+					if v.Name == "FoodBanana" then
+						pcall(function() DeleteToyRE:FireServer(v) end)
+					end
+				end
+			end
+		end
+	end
+})
+
+ServerTab:CreateToggle({
+	Name = "Black All",
+	CurrentValue = false,
+	Flag = "ServerBlackAllToggle",
+	Callback = function(Value)
+		ServerBlackAllActive = Value
+		if Value then
+			task.spawn(function()
+				local toysFolder = Workspace:FindFirstChild(LocalPlayer.Name .. "SpawnedInToys")
+				while ServerBlackAllActive do
+					local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+					if not hrp or not SpawnToyRF then
+						task.wait(0.2)
+						continue
+					end
+
+					pcall(function()
+						SpawnToyRF:InvokeServer("OvenDarkGray", hrp.CFrame * CFrame.new(0, 3, 4), Vector3.zero)
+					end)
+
+					toysFolder = Workspace:FindFirstChild(LocalPlayer.Name .. "SpawnedInToys")
+					local Oven = toysFolder and toysFolder:WaitForChild("OvenDarkGray", 3)
+					if not Oven or not ServerBlackAllActive then break end
+					Oven.Name = "BurnOvenDarkGray"
+
+					local Button = Oven:FindFirstChild("ButtonOven")
+					if Button then
+						pcall(function()
+							if setNetworkOwnerEvent then
+								setNetworkOwnerEvent:FireServer(Button, hrp.CFrame)
+							end
+							if destroyGrabLineEvent then
+								destroyGrabLineEvent:FireServer(Button)
+							end
+						end)
+					end
+
+					task.wait(0.1)
+					if Oven:FindFirstChild("SoundPart") and setNetworkOwnerEvent then
+						pcall(function()
+							setNetworkOwnerEvent:FireServer(Oven.SoundPart, hrp.CFrame)
+						end)
+					end
+
+					while ServerBlackAllActive and Oven and Oven.Parent == toysFolder do
+						for _, v in ipairs(Players:GetPlayers()) do
+							if not ServerBlackAllActive or not Oven or Oven.Parent ~= toysFolder then break end
+							if ShouldSkipServerTarget(v) then continue end
+							local character = v.Character
+							if not character then continue end
+							local root = character:FindFirstChild("HumanoidRootPart")
+							if not root then continue end
+							if Oven and Oven:FindFirstChild("SoundPart") then
+								Oven.SoundPart.CFrame = root.CFrame
+							end
+							task.wait(0.1)
+						end
+						task.wait(0.05)
+					end
+
+					if not ServerBlackAllActive then
+						if Oven and Oven.Name == "BurnOvenDarkGray" and DeleteToyRE then
+							pcall(function() DeleteToyRE:FireServer(Oven) end)
+						end
+						break
+					end
+				end
+			end)
+		end
+	end
+})
