@@ -6279,3 +6279,413 @@ ServerTab:CreateToggle({
 		end
 	end
 })
+
+-- visuals tab
+
+local Lighting = game:GetService("Lighting")
+local VisualStates = {
+	FOVEnabled = false,
+	FOVValue = 70,
+	ThirdPersonEnabled = false,
+	ShadersEnabled = false
+}
+local VisualConfig = {
+	OriginalSky = {},
+	CreatedEffects = {}
+}
+local FOVConnection = nil
+local ThirdPersonConnection = nil
+local MobilePinchStartConn = nil
+local MobilePinchChangeConn = nil
+local MobilePinchEndConn = nil
+local MobileInitialZoom = nil
+local function ApplyCustomFOV()
+	local cam = Workspace.CurrentCamera
+	if cam then
+		cam.FieldOfView = VisualStates.FOVValue
+	end
+end
+local function StartFOVLoop()
+	if FOVConnection then
+		FOVConnection:Disconnect()
+		FOVConnection = nil
+	end
+	ApplyCustomFOV()
+	FOVConnection = RunService.RenderStepped:Connect(function()
+		if VisualStates.FOVEnabled then
+			ApplyCustomFOV()
+		end
+	end)
+end
+local function StopFOVLoop()
+	if FOVConnection then
+		FOVConnection:Disconnect()
+		FOVConnection = nil
+	end
+	local cam = Workspace.CurrentCamera
+	if cam then
+		cam.FieldOfView = 70
+	end
+end
+local function ApplyThirdPersonVisuals()
+	local char = LocalPlayer.Character
+	if not char or not char:FindFirstChild("HumanoidRootPart") then
+		return
+	end
+	local bodyParts = {
+		"Head", "Torso", "UpperTorso", "LowerTorso",
+		"Left Arm", "Right Arm", "Left Leg", "Right Leg",
+		"LeftUpperArm", "LeftLowerArm", "LeftHand",
+		"RightUpperArm", "RightLowerArm", "RightHand",
+		"LeftUpperLeg", "LeftLowerLeg", "LeftFoot",
+		"RightUpperLeg", "RightLowerLeg", "RightFoot"
+	}
+	for _, name in ipairs(bodyParts) do
+		local part = char:FindFirstChild(name)
+		if part and part:IsA("BasePart") and part.Transparency > 0 then
+			part.Transparency = 0
+		end
+	end
+	local hrp = char:FindFirstChild("HumanoidRootPart")
+	if hrp then
+		hrp.Transparency = 1
+	end
+	for _, partName in ipairs(bodyParts) do
+		local part = char:FindFirstChild(partName)
+		if part then
+			for _, child in ipairs(part:GetChildren()) do
+				if child:IsA("Decal") and child.Transparency > 0 then
+					child.Transparency = 0
+				end
+			end
+		end
+	end
+	local head = char:FindFirstChild("Head")
+	if head then
+		for _, acc in ipairs(char:GetChildren()) do
+			if acc:IsA("Accessory") then
+				local name = acc.Name
+				if name ~= "bloxcxy" and name ~= "TypingKeyboardMyWorld" then
+					local handle = acc:FindFirstChild("Handle")
+					if handle and handle.Transparency > 0 then
+						handle.Transparency = 0
+					end
+				end
+			end
+		end
+	end
+end
+local function DisconnectMobilePinch()
+	if MobilePinchStartConn then
+		MobilePinchStartConn:Disconnect()
+		MobilePinchStartConn = nil
+	end
+	if MobilePinchChangeConn then
+		MobilePinchChangeConn:Disconnect()
+		MobilePinchChangeConn = nil
+	end
+	if MobilePinchEndConn then
+		MobilePinchEndConn:Disconnect()
+		MobilePinchEndConn = nil
+	end
+	MobileInitialZoom = nil
+end
+local function SetupMobilePinchZoom()
+	DisconnectMobilePinch()
+	local activeTouches = {}
+	local startDistance = nil
+	MobilePinchStartConn = UserInputService.TouchStarted:Connect(function(touch, processed)
+		if not VisualStates.ThirdPersonEnabled then
+			return
+		end
+		activeTouches[touch] = touch.Position
+		local pts = {}
+		for _, pos in pairs(activeTouches) do
+			table.insert(pts, pos)
+		end
+		if #pts >= 2 then
+			startDistance = (pts[1] - pts[2]).Magnitude
+			MobileInitialZoom = LocalPlayer.CameraMaxZoomDistance
+		end
+	end)
+	MobilePinchChangeConn = UserInputService.TouchMoved:Connect(function(touch, processed)
+		if not VisualStates.ThirdPersonEnabled then
+			return
+		end
+		if activeTouches[touch] then
+			activeTouches[touch] = touch.Position
+		end
+		local pts = {}
+		for _, pos in pairs(activeTouches) do
+			table.insert(pts, pos)
+		end
+		if #pts >= 2 and startDistance and startDistance > 0 then
+			local currentDistance = (pts[1] - pts[2]).Magnitude
+			local pinchScale = currentDistance / startDistance
+			if pinchScale > 0 then
+				local baseZoom = MobileInitialZoom or LocalPlayer.CameraMaxZoomDistance
+				local nextZoom = math.clamp(baseZoom / pinchScale, 2, 128)
+				LocalPlayer.CameraMaxZoomDistance = nextZoom
+				if LocalPlayer.CameraMinZoomDistance > nextZoom then
+					LocalPlayer.CameraMinZoomDistance = math.max(0.5, nextZoom - 1)
+				end
+			end
+		end
+	end)
+	MobilePinchEndConn = UserInputService.TouchEnded:Connect(function(touch, processed)
+		activeTouches[touch] = nil
+		local count = 0
+		for _ in pairs(activeTouches) do
+			count = count + 1
+		end
+		if count < 2 then
+			startDistance = nil
+			MobileInitialZoom = nil
+		end
+	end)
+end
+local function EnableThirdPersonMode()
+	VisualStates.ThirdPersonEnabled = true
+	LocalPlayer.CameraMode = Enum.CameraMode.Classic
+	LocalPlayer.CameraMinZoomDistance = 2
+	LocalPlayer.CameraMaxZoomDistance = 128
+	SetupMobilePinchZoom()
+	if ThirdPersonConnection then
+		ThirdPersonConnection:Disconnect()
+		ThirdPersonConnection = nil
+	end
+	local lastUpdate = 0
+	ThirdPersonConnection = RunService.RenderStepped:Connect(function()
+		if not VisualStates.ThirdPersonEnabled then
+			return
+		end
+		local now = tick()
+		if now - lastUpdate < 0.05 then
+			return
+		end
+		lastUpdate = now
+		ApplyThirdPersonVisuals()
+	end)
+end
+local function DisableThirdPersonMode()
+	VisualStates.ThirdPersonEnabled = false
+	DisconnectMobilePinch()
+	LocalPlayer.CameraMode = Enum.CameraMode.Classic
+	LocalPlayer.CameraMinZoomDistance = 0.5
+	LocalPlayer.CameraMaxZoomDistance = 0.5
+	if ThirdPersonConnection then
+		ThirdPersonConnection:Disconnect()
+		ThirdPersonConnection = nil
+	end
+end
+local function ApplyShaders(enabled)
+	VisualStates.ShadersEnabled = enabled
+	if enabled then
+		if not game:IsLoaded() then
+			game.Loaded:Wait()
+		end
+		VisualConfig.OriginalSky = {
+			Brightness = Lighting.Brightness,
+			ColorShift_Bottom = Lighting.ColorShift_Bottom,
+			ColorShift_Top = Lighting.ColorShift_Top,
+			OutdoorAmbient = Lighting.OutdoorAmbient,
+			ClockTime = Lighting.ClockTime,
+			FogColor = Lighting.FogColor,
+			FogEnd = Lighting.FogEnd,
+			FogStart = Lighting.FogStart,
+			ExposureCompensation = Lighting.ExposureCompensation,
+			ShadowSoftness = Lighting.ShadowSoftness,
+			Ambient = Lighting.Ambient
+		}
+		local BloomEffect4 = Instance.new("BloomEffect")
+		BloomEffect4.Intensity = 0.1
+		BloomEffect4.Threshold = 0
+		BloomEffect4.Size = 100
+		table.insert(VisualConfig.CreatedEffects, BloomEffect4)
+		local Skyy = Instance.new("Sky")
+		Skyy.Name = "Tropic"
+		Skyy.SkyboxUp = "http://www.roblox.com/asset/?id=169210149"
+		Skyy.SkyboxLf = "http://www.roblox.com/asset/?id=169210133"
+		Skyy.SkyboxBk = "http://www.roblox.com/asset/?id=169210090"
+		Skyy.SkyboxFt = "http://www.roblox.com/asset/?id=169210121"
+		Skyy.StarCount = 100
+		Skyy.SkyboxDn = "http://www.roblox.com/asset/?id=169210108"
+		Skyy.SkyboxRt = "http://www.roblox.com/asset/?id=169210143"
+		Skyy.Parent = BloomEffect4
+		local Skyy2 = Instance.new("Sky")
+		Skyy2.SkyboxUp = "http://www.roblox.com/asset/?id=196263782"
+		Skyy2.SkyboxLf = "http://www.roblox.com/asset/?id=196263721"
+		Skyy2.SkyboxBk = "http://www.roblox.com/asset/?id=196263721"
+		Skyy2.SkyboxFt = "http://www.roblox.com/asset/?id=196263721"
+		Skyy2.CelestialBodiesShown = false
+		Skyy2.SkyboxDn = "http://www.roblox.com/asset/?id=196263643"
+		Skyy2.SkyboxRt = "http://www.roblox.com/asset/?id=196263721"
+		Skyy2.Parent = BloomEffect4
+		BloomEffect4.Parent = Lighting
+		local BloomEffect5 = Instance.new("BloomEffect")
+		BloomEffect5.Enabled = false
+		BloomEffect5.Intensity = 0.35
+		BloomEffect5.Threshold = 0.2
+		BloomEffect5.Size = 56
+		table.insert(VisualConfig.CreatedEffects, BloomEffect5)
+		local Skyy3 = Instance.new("Sky")
+		Skyy3.Name = "Tropic"
+		Skyy3.SkyboxUp = "http://www.roblox.com/asset/?id=169210149"
+		Skyy3.SkyboxLf = "http://www.roblox.com/asset/?id=169210133"
+		Skyy3.SkyboxBk = "http://www.roblox.com/asset/?id=169210090"
+		Skyy3.SkyboxFt = "http://www.roblox.com/asset/?id=169210121"
+		Skyy3.StarCount = 100
+		Skyy3.SkyboxDn = "http://www.roblox.com/asset/?id=169210108"
+		Skyy3.SkyboxRt = "http://www.roblox.com/asset/?id=169210143"
+		Skyy3.Parent = BloomEffect5
+		local Skyy4 = Instance.new("Sky")
+		Skyy4.SkyboxUp = "http://www.roblox.com/asset/?id=196263782"
+		Skyy4.SkyboxLf = "http://www.roblox.com/asset/?id=196263721"
+		Skyy4.SkyboxBk = "http://www.roblox.com/asset/?id=196263721"
+		Skyy4.SkyboxFt = "http://www.roblox.com/asset/?id=196263721"
+		Skyy4.CelestialBodiesShown = false
+		Skyy4.SkyboxDn = "http://www.roblox.com/asset/?id=196263643"
+		Skyy4.SkyboxRt = "http://www.roblox.com/asset/?id=196263721"
+		Skyy4.Parent = BloomEffect5
+		BloomEffect5.Parent = Lighting
+		local BloomEffect41111 = Instance.new("BlurEffect")
+		BloomEffect41111.Size = 2
+		BloomEffect41111.Parent = Lighting
+		table.insert(VisualConfig.CreatedEffects, BloomEffect41111)
+		local BloomEffect411115 = Instance.new("BlurEffect")
+		BloomEffect411115.Name = "Efecto"
+		BloomEffect411115.Enabled = false
+		BloomEffect411115.Size = 2
+		BloomEffect411115.Parent = Lighting
+		table.insert(VisualConfig.CreatedEffects, BloomEffect411115)
+		local ColorCorrectionEffect4 = Instance.new("ColorCorrectionEffect")
+		ColorCorrectionEffect4.Name = "Inari taisha"
+		ColorCorrectionEffect4.Saturation = 0.05
+		ColorCorrectionEffect4.TintColor = Color3.fromRGB(255, 255, 255)
+		ColorCorrectionEffect4.Parent = Lighting
+		table.insert(VisualConfig.CreatedEffects, ColorCorrectionEffect4)
+		local ColorCorrectionEffect5 = Instance.new("ColorCorrectionEffect")
+		ColorCorrectionEffect5.Name = "Normal"
+		ColorCorrectionEffect5.Enabled = false
+		ColorCorrectionEffect5.Saturation = -0.2
+		ColorCorrectionEffect5.TintColor = Color3.fromRGB(255, 255, 255)
+		ColorCorrectionEffect5.Parent = Lighting
+		table.insert(VisualConfig.CreatedEffects, ColorCorrectionEffect5)
+		local SunRaysEffect4 = Instance.new("SunRaysEffect")
+		SunRaysEffect4.Intensity = 0.05
+		SunRaysEffect4.Parent = Lighting
+		table.insert(VisualConfig.CreatedEffects, SunRaysEffect4)
+		local Skyy5 = Instance.new("Sky")
+		Skyy5.Name = "Sunset"
+		Skyy5.SkyboxUp = "rbxassetid://323493360"
+		Skyy5.SkyboxLf = "rbxassetid://323494252"
+		Skyy5.SkyboxBk = "rbxassetid://323494035"
+		Skyy5.SkyboxFt = "rbxassetid://323494130"
+		Skyy5.SkyboxDn = "rbxassetid://323494368"
+		Skyy5.SunAngularSize = 14
+		Skyy5.SkyboxRt = "rbxassetid://323494067"
+		Skyy5.Parent = Lighting
+		table.insert(VisualConfig.CreatedEffects, Skyy5)
+		local ColorCorrectionEffect6 = Instance.new("ColorCorrectionEffect")
+		ColorCorrectionEffect6.Name = "Takayama"
+		ColorCorrectionEffect6.Enabled = false
+		ColorCorrectionEffect6.Saturation = -0.3
+		ColorCorrectionEffect6.Contrast = 0.1
+		ColorCorrectionEffect6.TintColor = Color3.fromRGB(235, 214, 204)
+		ColorCorrectionEffect6.Parent = Lighting
+		table.insert(VisualConfig.CreatedEffects, ColorCorrectionEffect6)
+		Lighting.Brightness = 2.14
+		Lighting.ColorShift_Bottom = Color3.fromRGB(11, 0, 20)
+		Lighting.ColorShift_Top = Color3.fromRGB(240, 127, 14)
+		Lighting.OutdoorAmbient = Color3.fromRGB(34, 0, 49)
+		Lighting.ClockTime = 6.7
+		Lighting.FogColor = Color3.fromRGB(94, 76, 106)
+		Lighting.FogEnd = 1000
+		Lighting.FogStart = 0
+		Lighting.ExposureCompensation = 0.24
+		Lighting.ShadowSoftness = 0
+		Lighting.Ambient = Color3.fromRGB(59, 33, 27)
+	else
+		for _, obj in ipairs(VisualConfig.CreatedEffects) do
+			if obj and obj.Parent then
+				obj:Destroy()
+			end
+		end
+		table.clear(VisualConfig.CreatedEffects)
+		for _, child in ipairs(Lighting:GetChildren()) do
+			if child:IsA("Sky") then
+				child:Destroy()
+			end
+		end
+		local defaultSky = Instance.new("Sky")
+		defaultSky.Name = "Roblox Default"
+		defaultSky.SkyboxBk = "rbxasset://textures/sky/sky512_bk.tex"
+		defaultSky.SkyboxDn = "rbxasset://textures/sky/sky512_dn.tex"
+		defaultSky.SkyboxFt = "rbxasset://textures/sky/sky512_ft.tex"
+		defaultSky.SkyboxLf = "rbxasset://textures/sky/sky512_lf.tex"
+		defaultSky.SkyboxRt = "rbxasset://textures/sky/sky512_rt.tex"
+		defaultSky.SkyboxUp = "rbxasset://textures/sky/sky512_up.tex"
+		defaultSky.Parent = Lighting
+		if next(VisualConfig.OriginalSky) ~= nil then
+			Lighting.Brightness = VisualConfig.OriginalSky.Brightness
+			Lighting.ColorShift_Bottom = VisualConfig.OriginalSky.ColorShift_Bottom
+			Lighting.ColorShift_Top = VisualConfig.OriginalSky.ColorShift_Top
+			Lighting.OutdoorAmbient = VisualConfig.OriginalSky.OutdoorAmbient
+			Lighting.ClockTime = VisualConfig.OriginalSky.ClockTime
+			Lighting.FogColor = VisualConfig.OriginalSky.FogColor
+			Lighting.FogEnd = VisualConfig.OriginalSky.FogEnd
+			Lighting.FogStart = VisualConfig.OriginalSky.FogStart
+			Lighting.ExposureCompensation = VisualConfig.OriginalSky.ExposureCompensation
+			Lighting.ShadowSoftness = VisualConfig.OriginalSky.ShadowSoftness
+			Lighting.Ambient = VisualConfig.OriginalSky.Ambient
+		end
+	end
+end
+local VisualsTab = Window:CreateTab("visuals", 4483362458)
+VisualsTab:CreateSlider({
+	Name = "FOV",
+	Range = {30, 120},
+	Increment = 1,
+	Suffix = " FOV",
+	CurrentValue = 70,
+	Flag = "VisualsFOVSlider",
+	Callback = function(Value)
+		VisualStates.FOVValue = Value
+		if VisualStates.FOVEnabled then
+			ApplyCustomFOV()
+		end
+	end
+})
+VisualsTab:CreateToggle({
+	Name = "Enable FOV",
+	CurrentValue = false,
+	Flag = "VisualsEnableFOVToggle",
+	Callback = function(Value)
+		VisualStates.FOVEnabled = Value
+		if Value then
+			StartFOVLoop()
+		else
+			StopFOVLoop()
+		end
+	end
+})
+VisualsTab:CreateToggle({
+	Name = "Third Person",
+	CurrentValue = false,
+	Flag = "VisualsThirdPersonToggle",
+	Callback = function(Value)
+		if Value then
+			EnableThirdPersonMode()
+		else
+			DisableThirdPersonMode()
+		end
+	end
+})
+VisualsTab:CreateToggle({
+	Name = "Shader",
+	CurrentValue = false,
+	Flag = "VisualsShadersToggle",
+	Callback = function(Value)
+		ApplyShaders(Value)
+	end
+})
