@@ -6690,57 +6690,192 @@ VisualsTab:CreateToggle({
 	end
 })
 
--- break server
+-- break server(lobotomy)
 
-ServerTab:CreateButton({
-	Name = "break server",
-	Callback = function()
-		local charEvents = ReplicatedStorage:FindFirstChild("CharacterEvents")
-		local remote = ragdollRemoteEvent or (charEvents and (charEvents:FindFirstChild("RagdollRemote") or charEvents:FindFirstChild("Ragdoll")))
-		if not remote then
-			Rayfield:Notify({Title = "Break Server", Content = "Ragdoll remote not found!", Duration = 4})
-			return
-		end
+local LobotomyStrength = 1500
 
-		local char = LocalPlayer.Character
-		local hrp = char and char:FindFirstChild("HumanoidRootPart")
-		local hum = char and char:FindFirstChildOfClass("Humanoid")
-		if not hrp or not hum or hum.Health == 0 then
-			Rayfield:Notify({Title = "Break Server", Content = "Character unavailable!", Duration = 4})
-			return
-		end
+local isLobotomyRunning = false
 
-		Rayfield:Notify({Title = "Break Server", Content = "Running high-speed ragdoll spam for 60s...", Duration = 5})
 
-		task.spawn(function()
-			local duration = 60
-			local startClock = os.clock()
-			local batchSize = 2500
 
-			while (os.clock() - startClock) < duration do
-				local currentChar = LocalPlayer.Character
-				local currentHRP = currentChar and currentChar:FindFirstChild("HumanoidRootPart")
-				local currentHum = currentChar and currentChar:FindFirstChildOfClass("Humanoid")
-				if not currentHRP or not currentHum or currentHum.Health == 0 then
-					break
-				end
+LagTab:CreateButton({
 
-				for _ = 1, batchSize do
-					remote:FireServer(currentHRP, 0)
-				end
+Name = "break server(lobotomy)",
 
-				RunService.Heartbeat:Wait()
-			end
+Callback = function()
 
-			local finalChar = LocalPlayer.Character
-			local finalHum = finalChar and finalChar:FindFirstChildOfClass("Humanoid")
-			if finalHum and finalHum.Health > 0 then
-				finalHum.Sit = true
-				task.wait(0.1)
-				finalHum.Sit = false
-			end
+if isLobotomyRunning then
 
-			Rayfield:Notify({Title = "Break Server", Content = "Finished 60s ragdoll burst.", Duration = 5})
-		end)
-	end,
+Rayfield:Notify({
+
+Title = "Lobotomy",
+
+Content = "Lobotomy is already running, please wait...",
+
+Duration = 3
+
+})
+
+return
+
+end
+
+
+
+if not States.GucciAntiGrab then
+
+Rayfield:Notify({
+
+Title = "Lobotomy",
+
+Content = "Turn on Gucci Anti Grab in the Anti Tab first!",
+
+Duration = 4
+
+})
+
+return
+
+end
+
+
+
+local char = LocalPlayer.Character
+
+local hrp = char and char:FindFirstChild("HumanoidRootPart")
+
+local hum = char and char:FindFirstChildOfClass("Humanoid")
+
+
+
+if not hrp or not hum or hum.Health <= 0 then
+
+Rayfield:Notify({
+
+Title = "Lobotomy",
+
+Content = "Can't do lobotomy because your character is unavailable!",
+
+Duration = 4
+
+})
+
+return
+
+end
+
+
+
+local ragdollEvent = ragdollRemoteEvent
+
+or (ReplicatedStorage:FindFirstChild("CharacterEvents") and ReplicatedStorage.CharacterEvents:FindFirstChild("RagdollRemote"))
+
+or (ReplicatedStorage:FindFirstChild("CharacterEvents") and ReplicatedStorage.CharacterEvents:FindFirstChild("Ragdoll"))
+
+
+
+if not ragdollEvent then
+
+Rayfield:Notify({
+
+Title = "Lobotomy",
+
+Content = "Ragdoll remote not found!",
+
+Duration = 4
+
+})
+
+return
+
+end
+
+
+
+isLobotomyRunning = true
+
+Rayfield:Notify({
+
+Title = "Lobotomy",
+
+Content = "This will take some time, please wait...",
+
+Duration = 4
+
+})
+
+
+
+task.spawn(function()
+
+for i = 0, LobotomyStrength * 45 do
+
+if i % 5 == 0 then
+
+task.wait()
+
+end
+
+
+
+local currentHRP = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+
+if currentHRP then
+
+pcall(function()
+
+ragdollEvent:FireServer(currentHRP, 0)
+
+end)
+
+end
+
+end
+
+
+
+States.GucciAntiGrab = false
+
+if typeof(GucciAntiGrabToggle) == "table" and GucciAntiGrabToggle.Set then
+
+pcall(function()
+
+GucciAntiGrabToggle:Set(false)
+
+end)
+
+end
+
+
+
+local currentHum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+
+if currentHum and currentHum.Health > 0 then
+
+currentHum.Sit = true
+
+task.wait(0.1)
+
+currentHum.Sit = false
+
+end
+
+
+
+isLobotomyRunning = false
+
+Rayfield:Notify({
+
+Title = "Lobotomy",
+
+Content = "Lobotomy has been done! Keep in mind that if you die, it will stop.",
+
+Duration = 5
+
+})
+
+end)
+
+end
+
 })
