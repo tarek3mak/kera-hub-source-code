@@ -6690,7 +6690,7 @@ VisualsTab:CreateToggle({
 	end
 })
 
--- break server(lobotomy)
+-- break server(lobotomy) (slow but longer)
 
 local LobotomyStrength = 1500
 
@@ -6700,7 +6700,197 @@ local isLobotomyRunning = false
 
 LagTab:CreateButton({
 
-Name = "break server(lobotomy)",
+Name = "break server(lobotomy) (slow but longer)",
+
+Callback = function()
+
+if isLobotomyRunning then
+
+Rayfield:Notify({
+
+Title = "Lobotomy",
+
+Content = "Lobotomy is already running, please wait...",
+
+Duration = 3
+
+})
+
+return
+
+end
+
+
+
+if not States.GucciAntiGrab then
+
+Rayfield:Notify({
+
+Title = "Lobotomy",
+
+Content = "Turn on Gucci Anti Grab in the Anti Tab first!",
+
+Duration = 4
+
+})
+
+return
+
+end
+
+
+
+local char = LocalPlayer.Character
+
+local hrp = char and char:FindFirstChild("HumanoidRootPart")
+
+local hum = char and char:FindFirstChildOfClass("Humanoid")
+
+
+
+if not hrp or not hum or hum.Health <= 0 then
+
+Rayfield:Notify({
+
+Title = "Lobotomy",
+
+Content = "Can't do lobotomy because your character is unavailable!",
+
+Duration = 4
+
+})
+
+return
+
+end
+
+
+
+local ragdollEvent = ragdollRemoteEvent
+
+or (ReplicatedStorage:FindFirstChild("CharacterEvents") and ReplicatedStorage.CharacterEvents:FindFirstChild("RagdollRemote"))
+
+or (ReplicatedStorage:FindFirstChild("CharacterEvents") and ReplicatedStorage.CharacterEvents:FindFirstChild("Ragdoll"))
+
+
+
+if not ragdollEvent then
+
+Rayfield:Notify({
+
+Title = "Lobotomy",
+
+Content = "Ragdoll remote not found!",
+
+Duration = 4
+
+})
+
+return
+
+end
+
+
+
+isLobotomyRunning = true
+
+Rayfield:Notify({
+
+Title = "Lobotomy",
+
+Content = "This will take some time, please wait...",
+
+Duration = 4
+
+})
+
+
+
+task.spawn(function()
+
+for i = 0, LobotomyStrength * 45 do
+
+if i % 5 == 0 then
+
+task.wait()
+
+end
+
+
+
+local currentHRP = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+
+if currentHRP then
+
+pcall(function()
+
+ragdollEvent:FireServer(currentHRP, 0)
+
+end)
+
+end
+
+end
+
+
+
+States.GucciAntiGrab = false
+
+if typeof(GucciAntiGrabToggle) == "table" and GucciAntiGrabToggle.Set then
+
+pcall(function()
+
+GucciAntiGrabToggle:Set(false)
+
+end)
+
+end
+
+
+
+local currentHum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+
+if currentHum and currentHum.Health > 0 then
+
+currentHum.Sit = true
+
+task.wait(0.1)
+
+currentHum.Sit = false
+
+end
+
+
+
+isLobotomyRunning = false
+
+Rayfield:Notify({
+
+Title = "Lobotomy",
+
+Content = "Lobotomy has been done! Keep in mind that if you die, it will stop.",
+
+Duration = 5
+
+})
+
+end)
+
+end
+
+})
+
+-- break server(lobotomy) (fast but fast to fix)
+
+local LobotomyStrength = 200
+
+local isLobotomyRunning = false
+
+
+
+LagTab:CreateButton({
+
+Name = "break server(lobotomy) (fast but fast to fix)",
 
 Callback = function()
 
