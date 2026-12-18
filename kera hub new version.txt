@@ -7069,3 +7069,366 @@ end)
 end
 
 })
+
+-- ownership kick
+
+TargetTab:CreateSection("ownership kick")
+
+TargetTab:CreateToggle({
+	Name = "ownership kick",
+	CurrentValue = false,
+	Flag = "KeraOwnershipKickToggle",
+	Callback = function(Value)
+		getgenv().KeraOatsKickActive = Value
+
+		local function sno(part)
+			pcall(function()
+				local grabEvents = ReplicatedStorage:FindFirstChild("GrabEvents")
+				local setNetOwner = grabEvents and grabEvents:FindFirstChild("SetNetworkOwner")
+				if setNetOwner then
+					setNetOwner:FireServer(part, part.CFrame)
+				end
+			end)
+		end
+
+		local function cleanupTargetAlign(targetPlayer)
+			if targetPlayer and targetPlayer.Character then
+				local tH = targetPlayer.Character:FindFirstChild("HumanoidRootPart")
+				if tH then
+					local align = tH:FindFirstChild("KickAlign")
+					local rot = tH:FindFirstChild("KickRot")
+					local att0 = tH:FindFirstChild("KickAtt0")
+					if align then
+						if align.Attachment1 then align.Attachment1:Destroy() end
+						align:Destroy()
+					end
+					if rot then rot:Destroy() end
+					if att0 then att0:Destroy() end
+					pcall(function()
+						if destroyGrabLineEvent then
+							destroyGrabLineEvent:FireServer(tH)
+						end
+					end)
+				end
+			end
+		end
+
+		if Value then
+			local targetPlayer = SelectedTargetPlayer
+			if not targetPlayer or not targetPlayer.Parent then
+				getgenv().KeraOatsKickActive = false
+				Rayfield:Notify({Title = "Error", Content = "Select target first!", Duration = 3})
+				return
+			end
+
+			if getgenv().KeraOatsKickTask then
+				task.cancel(getgenv().KeraOatsKickTask)
+				getgenv().KeraOatsKickTask = nil
+			end
+
+			getgenv().KeraOatsKickTask = task.spawn(function()
+				local myChar = LocalPlayer.Character
+				local myHRP = myChar and myChar:FindFirstChild("HumanoidRootPart")
+				if not (myChar and myHRP) then
+					getgenv().KeraOatsKickActive = false
+					return
+				end
+
+				local savedPos = myHRP.CFrame
+				local lastRemoteFire = tick()
+
+				while getgenv().KeraOatsKickActive and RunService.Heartbeat:Wait() do
+					if not targetPlayer or not targetPlayer.Parent or not targetPlayer.Character then
+						break
+					end
+
+					myChar = LocalPlayer.Character
+					myHRP = myChar and myChar:FindFirstChild("HumanoidRootPart")
+					local myHead = myChar and myChar:FindFirstChild("Head")
+
+					local tChar = targetPlayer.Character
+					local tHRP = tChar and tChar:FindFirstChild("HumanoidRootPart")
+					local tHum = tChar and tChar:FindFirstChild("Humanoid")
+
+					if not (myChar and myHRP and myHead) or not (tHRP and tHum) or tHum.Health <= 0 then
+						continue
+					end
+
+					local dist = (tHRP.Position - myHRP.Position).Magnitude
+
+					if dist > 30 then
+						pcall(function()
+							myChar:PivotTo(tHRP.CFrame * CFrame.new(0, 2, 4))
+						end)
+						sno(tHRP)
+
+						if not tHRP:FindFirstChild("KickAlign") then
+							local oldBp = tHRP:FindFirstChildOfClass("BodyPosition")
+							if oldBp then oldBp:Destroy() end
+
+							local att0 = Instance.new("Attachment", tHRP)
+							att0.Name = "KickAtt0"
+
+							local att1 = Instance.new("Attachment", Workspace.Terrain)
+							att1.Name = "KickAtt1"
+
+							local alignPos = Instance.new("AlignPosition")
+							alignPos.Name = "KickAlign"
+							alignPos.Attachment0 = att0
+							alignPos.Attachment1 = att1
+							alignPos.MaxForce = math.huge
+							alignPos.Responsiveness = 200
+							alignPos.Parent = tHRP
+
+							local alignRot = Instance.new("AlignOrientation")
+							alignRot.Name = "KickRot"
+							alignRot.Attachment0 = att0
+							alignRot.Mode = Enum.OrientationAlignmentMode.OneAttachment
+							alignRot.CFrame = CFrame.new()
+							alignRot.MaxTorque = math.huge
+							alignRot.Responsiveness = 200
+							alignRot.Parent = tHRP
+						end
+
+						local grabStartTime = tick()
+						while (tick() - grabStartTime) < 0.3 and getgenv().KeraOatsKickActive do
+							task.wait(0.05)
+							sno(tHRP)
+							pcall(function()
+								if destroyGrabLineEvent then
+									destroyGrabLineEvent:FireServer(tHRP)
+								end
+							end)
+							local align = tHRP:FindFirstChild("KickAlign")
+							if myHead and align and align.Attachment1 then
+								align.Attachment1.WorldPosition = myHead.Position + Vector3.new(0, 15, 0)
+							end
+						end
+
+						if getgenv().KeraOatsKickActive then
+							pcall(function()
+								myChar:PivotTo(savedPos)
+								tHRP.CFrame = savedPos * CFrame.new(0, 15, 0)
+							end)
+						end
+						continue
+					end
+
+					if not tHRP:FindFirstChild("KickAlign") then
+						local oldBp = tHRP:FindFirstChildOfClass("BodyPosition")
+						if oldBp then oldBp:Destroy() end
+
+						local att0 = Instance.new("Attachment", tHRP)
+						att0.Name = "KickAtt0"
+
+						local att1 = Instance.new("Attachment", Workspace.Terrain)
+						att1.Name = "KickAtt1"
+
+						local alignPos = Instance.new("AlignPosition")
+						alignPos.Name = "KickAlign"
+						alignPos.Attachment0 = att0
+						alignPos.Attachment1 = att1
+						alignPos.MaxForce = math.huge
+						alignPos.Responsiveness = 200
+						alignPos.Parent = tHRP
+
+						local alignRot = Instance.new("AlignOrientation")
+						alignRot.Name = "KickRot"
+						alignRot.Attachment0 = att0
+						alignRot.Mode = Enum.OrientationAlignmentMode.OneAttachment
+						alignRot.CFrame = CFrame.new()
+						alignRot.MaxTorque = math.huge
+						alignRot.Responsiveness = 200
+						alignRot.Parent = tHRP
+					end
+
+					sno(tHRP)
+
+					local align = tHRP:FindFirstChild("KickAlign")
+					if align and align.Attachment1 and getgenv().KeraOatsKickActive then
+						align.Attachment1.WorldPosition = myHead.Position + Vector3.new(0, 20, 0)
+					end
+
+					local rot = tHRP:FindFirstChild("KickRot")
+					if rot then
+						rot.CFrame = CFrame.Angles(0, 0, 0)
+					end
+
+					if tick() - lastRemoteFire > 0.05 and getgenv().KeraOatsKickActive then
+						pcall(function()
+							if destroyGrabLineEvent then
+								destroyGrabLineEvent:FireServer(tHRP)
+							end
+						end)
+						lastRemoteFire = tick()
+					end
+				end
+
+				cleanupTargetAlign(targetPlayer)
+				getgenv().KeraOatsKickActive = false
+			end)
+		else
+			getgenv().KeraOatsKickActive = false
+			if getgenv().KeraOatsKickTask then
+				task.cancel(getgenv().KeraOatsKickTask)
+				getgenv().KeraOatsKickTask = nil
+			end
+			cleanupTargetAlign(SelectedTargetPlayer)
+		end
+	end
+})
+
+TargetTab:CreateToggle({
+	Name = "ragdoll spam",
+	CurrentValue = false,
+	Flag = "KeraRagdollSpamToggle",
+	Callback = function(Value)
+		local toysFolder = Workspace:WaitForChild(LocalPlayer.Name .. "SpawnedInToys")
+		local lpName = LocalPlayer.Name
+
+		local function clearAttackLoop()
+			if getgenv().ragdollSteppedConn then
+				getgenv().ragdollSteppedConn:Disconnect()
+				getgenv().ragdollSteppedConn = nil
+			end
+		end
+
+		if Value then
+			if not SelectedTargetPlayer then
+				Rayfield:Notify({Title = "Error", Content = "Select target first", Duration = 3})
+				return
+			end
+
+			getgenv().palletRagdollActive = true
+			getgenv().PalletForRagdoll = nil
+
+			if getgenv().palletCacheConn then
+				getgenv().palletCacheConn:Disconnect()
+			end
+			clearAttackLoop()
+
+			getgenv().palletCacheConn = toysFolder.ChildAdded:Connect(function(child)
+				if not getgenv().palletRagdollActive then return end
+				if child.Name ~= "PalletLightBrown" and child.Name ~= "PalletForRagdoll" then return end
+
+				local soundPart = child:WaitForChild("SoundPart", 3)
+				if not soundPart then return end
+
+				pcall(function()
+					if setNetworkOwnerEvent then setNetworkOwnerEvent:FireServer(soundPart, soundPart.CFrame) end
+					if destroyGrabLineEvent then destroyGrabLineEvent:FireServer(soundPart) end
+				end)
+
+				local partOwner = soundPart:WaitForChild("PartOwner", 1)
+				if partOwner and partOwner.Value == lpName then
+					for _, v in pairs(child:GetChildren()) do
+						if v:IsA("BasePart") then
+							v.CanCollide = false
+							v.CanQuery = false
+							v.Transparency = 1
+						end
+					end
+
+					child.Name = "PalletForRagdoll"
+					getgenv().PalletForRagdoll = child
+
+					local strikePhase = false
+
+					getgenv().ragdollSteppedConn = RunService.Stepped:Connect(function()
+						if not getgenv().palletRagdollActive or not child.Parent then
+							clearAttackLoop()
+							return
+						end
+
+						local tChar = SelectedTargetPlayer and SelectedTargetPlayer.Character
+						local tRoot = tChar and tChar:FindFirstChild("HumanoidRootPart")
+						local tHum = tChar and tChar:FindFirstChildOfClass("Humanoid")
+
+						if tRoot and tHum and soundPart.Parent and tHum.Health > 0 then
+							local ragdolledVal = tHum:FindFirstChild("Ragdolled")
+							local isRagdolled = ragdolledVal and ragdolledVal.Value or false
+
+							if not isRagdolled then
+								strikePhase = not strikePhase
+								if strikePhase then
+									soundPart.CFrame = tRoot.CFrame * CFrame.new(0, 2, 0)
+									soundPart.AssemblyLinearVelocity = Vector3.new(0, -9e5, 0)
+								else
+									soundPart.CFrame = tRoot.CFrame * CFrame.new(0, -1, 0)
+									soundPart.AssemblyLinearVelocity = Vector3.new(0, 9e5, 0)
+								end
+							else
+								soundPart.CFrame = CFrame.new(0, 9e9, 0)
+								soundPart.AssemblyLinearVelocity = Vector3.zero
+							end
+						else
+							soundPart.CFrame = CFrame.new(0, 9e9, 0)
+							soundPart.AssemblyLinearVelocity = Vector3.zero
+						end
+					end)
+
+					child.AncestryChanged:Connect(function()
+						if not child.Parent then
+							clearAttackLoop()
+							getgenv().PalletForRagdoll = nil
+							if getgenv().palletRagdollActive then
+								task.wait(0.03)
+								if getgenv().spawnNewPallet then getgenv().spawnNewPallet() end
+							end
+						end
+					end)
+				else
+					pcall(function()
+						if DeleteToyRE then DeleteToyRE:FireServer(child) end
+					end)
+				end
+			end)
+
+			getgenv().spawnNewPallet = function()
+				if not getgenv().palletRagdollActive then return end
+				if getgenv().PalletForRagdoll and getgenv().PalletForRagdoll.Parent then return end
+
+				local c = LocalPlayer.Character
+				local h = c and c:FindFirstChild("HumanoidRootPart")
+				if not h then return end
+
+				task.spawn(function()
+					pcall(function()
+						if SpawnToyRF then
+							SpawnToyRF:InvokeServer(
+								"PalletLightBrown",
+								h.CFrame * CFrame.new(0, 10, 20),
+								Vector3.zero
+							)
+						end
+					end)
+				end)
+			end
+
+			getgenv().spawnNewPallet()
+		else
+			getgenv().palletRagdollActive = false
+			clearAttackLoop()
+
+			if getgenv().palletCacheConn then
+				getgenv().palletCacheConn:Disconnect()
+				getgenv().palletCacheConn = nil
+			end
+
+			local pallet = getgenv().PalletForRagdoll
+			if pallet and pallet.Parent then
+				pcall(function()
+					if DeleteToyRE then DeleteToyRE:FireServer(pallet) end
+				end)
+			end
+
+			getgenv().PalletForRagdoll = nil
+
+			if toysFolder:FindFirstChild("PalletForRagdoll") then
+				pcall(function()
+					if DeleteToyRE then DeleteToyRE:FireServer(toysFolder.PalletForRagdoll) end
+				end)
+			end
+		end
+	end
+})
