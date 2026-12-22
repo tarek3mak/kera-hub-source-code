@@ -7433,42 +7433,6 @@ TargetTab:CreateToggle({
 	end
 })
 
--- social tab
-
-local SocialTab = Window:CreateTab("social", 4483362458)
-
-local function CopySocialLink(label, url)
-	local clipboardFn = setclipboard or toclipboard or (syn and syn.write_clipboard) or (Clipboard and Clipboard.set)
-	if clipboardFn then
-		pcall(clipboardFn, url)
-		Rayfield:Notify({
-			Title = label,
-			Content = "Copied: " .. url,
-			Duration = 3
-		})
-	else
-		Rayfield:Notify({
-			Title = label,
-			Content = url,
-			Duration = 5
-		})
-	end
-end
-
-SocialTab:CreateButton({
-	Name = "tiktok",
-	Callback = function()
-		CopySocialLink("TikTok", "https://www.tiktok.com/@tarekscripter")
-	end
-})
-
-SocialTab:CreateButton({
-	Name = "discord",
-	Callback = function()
-		CopySocialLink("Discord", "https://discord.gg/ZSxNPXCd4")
-	end
-})
-
 -- more defence 2
 
 do
