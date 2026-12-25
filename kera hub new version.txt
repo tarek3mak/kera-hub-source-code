@@ -275,16 +275,16 @@ Workspace.ChildAdded:Connect(function(child)
 	end
 end)
 
-local Rayfield = loadstring(game:HttpGet("https://sirius.menu/rayfield"))()
+local Rayfield = loadstring(game:HttpGet("https://raw.githubusercontent.com/tarek3mak/kera-hub-source-code/refs/heads/main/kera%20hub%20UI"))()
 
 local Window = Rayfield:CreateWindow({
 	Name = "kera hub | FTAP",
 	LoadingTitle = "kera hub",
 	LoadingSubtitle = "by tarekscripter",
-	Theme = "Amethyst",
 	Width = 600,
 	Height = 500,
 	Font = "Code",
+	ShowText = "kera hub",
 	ConfigurationSaving = { Enabled = false },
 	KeySystem = false
 })
