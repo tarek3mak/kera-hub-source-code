@@ -284,6 +284,7 @@ local Window = Rayfield:CreateWindow({
 	Width = 600,
 	Height = 500,
 	Font = "Code",
+	ShowText = "kera hub",
 	ConfigurationSaving = { Enabled = false },
 	KeySystem = false
 })
