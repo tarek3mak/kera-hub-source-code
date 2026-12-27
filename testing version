@@ -7434,3 +7434,313 @@ TargetTab:CreateToggle({
 		end
 	end
 })
+
+-- auto builder tab
+
+local AutoBuilderTab = Window:CreateTab("auto builder", 4483362458)
+
+local AUTO_BUILDER_PALLET_NAME = "PalletLightBrown"
+local AUTO_BUILDER_PALLET_SIZE = Vector3.new(4.2, 0.35, 2.6)
+
+local Formations = {
+	wings = {
+		Speed = 20,
+		Amplitude = 1.95,
+		Frequency = 1.00,
+		AutoIdle = true,
+		ChaseEnabled = true,
+		Offsets = {
+			{ Tag = "Wing_L_1", Offset = Vector3.new(-3.10, 3.68, -0.72), RotDeg = Vector3.new(12.6, 14.3, 22.7) },
+			{ Tag = "Wing_L_2", Offset = Vector3.new(-5.80, 4.95, -1.28), RotDeg = Vector3.new(12.6, 18.9, 23.7) },
+			{ Tag = "Wing_L_3", Offset = Vector3.new(-8.49, 6.29, -1.84), RotDeg = Vector3.new(12.6, 23.5, 27.6) },
+			{ Tag = "Wing_L_4", Offset = Vector3.new(-11.17, 7.69, -2.40), RotDeg = Vector3.new(12.6, 28.1, 35.0) },
+			{ Tag = "Wing_L_5", Offset = Vector3.new(-13.98, 8.31, -2.96), RotDeg = Vector3.new(12.6, 32.7, 45.9) },
+			{ Tag = "Wing_R_1", Offset = Vector3.new(3.10, 3.68, -0.72), RotDeg = Vector3.new(12.6, -14.3, -22.7) },
+			{ Tag = "Wing_R_2", Offset = Vector3.new(5.80, 4.95, -1.28), RotDeg = Vector3.new(12.6, -18.9, -23.7) },
+			{ Tag = "Wing_R_3", Offset = Vector3.new(8.49, 6.29, -1.84), RotDeg = Vector3.new(12.6, -23.5, -27.6) },
+			{ Tag = "Wing_R_4", Offset = Vector3.new(11.17, 7.69, -2.40), RotDeg = Vector3.new(12.6, -28.1, -35.0) },
+			{ Tag = "Wing_R_5", Offset = Vector3.new(13.98, 8.31, -2.96), RotDeg = Vector3.new(12.6, -32.7, -45.9) },
+			{ Tag = "Halo_L", Offset = Vector3.new(-1.80, 6.16, -0.40), RotDeg = Vector3.new(90.0, 0.0, 22.9) },
+			{ Tag = "Halo_R", Offset = Vector3.new(1.80, 6.16, -0.40), RotDeg = Vector3.new(90.0, 0.0, -22.9) },
+		},
+	},
+	spiderLegs = {
+		Speed = 20,
+		Amplitude = 0.65,
+		Frequency = 1.80,
+		AutoIdle = true,
+		ChaseEnabled = true,
+		Offsets = {
+			{ Tag = "FrontLeft_Upper", Offset = Vector3.new(30.31, 5.40, -85.30), RotDeg = Vector3.new(0.0, 44.7, 37.2) },
+			{ Tag = "FrontLeft_Mid", Offset = Vector3.new(33.78, 4.60, -81.57), RotDeg = Vector3.new(0.0, 44.7, -25.8) },
+			{ Tag = "FrontLeft_Foot", Offset = Vector3.new(36.10, 1.40, -79.09), RotDeg = Vector3.new(90.0, 44.7, 0.0) },
+			{ Tag = "FrontRight_Upper", Offset = Vector3.new(30.65, 5.56, -92.62), RotDeg = Vector3.new(0.0, -44.7, 37.2) },
+			{ Tag = "FrontRight_Mid", Offset = Vector3.new(34.50, 4.76, -95.96), RotDeg = Vector3.new(0.0, -44.7, -25.8) },
+			{ Tag = "FrontRight_Foot", Offset = Vector3.new(37.06, 1.56, -98.19), RotDeg = Vector3.new(90.0, -44.7, 0.0) },
+			{ Tag = "BackLeft_Upper", Offset = Vector3.new(22.97, 5.73, -85.21), RotDeg = Vector3.new(0.0, 134.6, -37.2) },
+			{ Tag = "BackLeft_Mid", Offset = Vector3.new(19.50, 4.93, -81.49), RotDeg = Vector3.new(0.0, 134.6, 25.8) },
+			{ Tag = "BackLeft_Foot", Offset = Vector3.new(17.18, 1.73, -79.01), RotDeg = Vector3.new(90.0, 134.6, 0.0) },
+			{ Tag = "BackRight_Upper", Offset = Vector3.new(22.54, 5.40, -92.79), RotDeg = Vector3.new(0.0, -134.6, -37.2) },
+			{ Tag = "BackRight_Mid", Offset = Vector3.new(18.70, 4.60, -96.13), RotDeg = Vector3.new(0.0, -134.6, 25.8) },
+			{ Tag = "BackRight_Foot", Offset = Vector3.new(16.13, 1.40, -98.35), RotDeg = Vector3.new(90.0, -134.6, 0.0) },
+			{ Tag = "Harness_Top", Offset = Vector3.new(26.68, 3.80, -89.18), RotDeg = Vector3.new(0.0, 0.0, 0.0) },
+			{ Tag = "Harness_Cross", Offset = Vector3.new(26.68, 3.28, -89.18), RotDeg = Vector3.new(0.0, 90.0, 0.0) },
+		},
+	},
+}
+
+local ActiveBuilderMode = nil
+local ActiveBuilderParts = {}
+local ActiveBuilderConn = nil
+local BuilderBuildId = 0
+
+local function ClearActiveFormation()
+	BuilderBuildId = BuilderBuildId + 1
+	ActiveBuilderMode = nil
+	if ActiveBuilderConn then
+		ActiveBuilderConn:Disconnect()
+		ActiveBuilderConn = nil
+	end
+	for _, entry in ipairs(ActiveBuilderParts) do
+		local pallet = entry.Part
+		if pallet and pallet.Parent then
+			pcall(function()
+				if DeleteToyRE then
+					DeleteToyRE:FireServer(pallet.Parent:IsA("Model") and pallet.Parent or pallet)
+				end
+			end)
+			pcall(function()
+				if pallet.Parent and pallet.Parent:IsA("Model") and pallet.Parent.Name == "AutoBuilderFormation" then
+					pallet.Parent:Destroy()
+				elseif pallet.Parent then
+					pallet:Destroy()
+				end
+			end)
+		end
+	end
+	table.clear(ActiveBuilderParts)
+end
+
+local function GetToysContainer()
+	local toysFolder = Workspace:FindFirstChild(LocalPlayer.Name .. "SpawnedInToys")
+	if toysFolder then
+		return toysFolder
+	end
+	local plotItems = Workspace:FindFirstChild("PlotItems")
+	if plotItems then
+		return plotItems:FindFirstChild("Plot1") or Workspace
+	end
+	return Workspace
+end
+
+local function SpawnSinglePalletToy(spawnCFrame, timeout)
+	local container = GetToysContainer()
+	local waitStart = tick()
+	while LocalPlayer:FindFirstChild("CanSpawnToy") and not LocalPlayer.CanSpawnToy.Value and (tick() - waitStart) < 3 do
+		task.wait(0.05)
+	end
+
+	local spawnedModel = nil
+	local conn = container.ChildAdded:Connect(function(child)
+		if child.Name == AUTO_BUILDER_PALLET_NAME and not spawnedModel then
+			spawnedModel = child
+		end
+	end)
+
+	pcall(function()
+		if SpawnToyRF then
+			SpawnToyRF:InvokeServer(AUTO_BUILDER_PALLET_NAME, spawnCFrame, Vector3.zero)
+		end
+	end)
+
+	local start = tick()
+	repeat
+		task.wait(0.05)
+	until spawnedModel or (tick() - start) > (timeout or 2.5)
+	conn:Disconnect()
+
+	if not spawnedModel then
+		for _, child in ipairs(container:GetChildren()) do
+			if child.Name == AUTO_BUILDER_PALLET_NAME then
+				spawnedModel = child
+				break
+			end
+		end
+	end
+
+	if not spawnedModel then
+		return nil
+	end
+
+	local targetPart = spawnedModel:IsA("BasePart") and spawnedModel
+		or spawnedModel:FindFirstChild("SoundPart")
+		or spawnedModel:FindFirstChildWhichIsA("BasePart", true)
+
+	if targetPart then
+		ClaimOwnership(targetPart, spawnCFrame)
+		task.wait(0.04)
+	end
+
+	return spawnedModel, targetPart
+end
+
+local function StartFormationRuntime(modeKey, rootModel)
+	local spec = Formations[modeKey]
+	if not spec then return end
+
+	local elapsed = 0
+	local lastRootPos = nil
+
+	if ActiveBuilderConn then
+		ActiveBuilderConn:Disconnect()
+		ActiveBuilderConn = nil
+	end
+
+	ActiveBuilderConn = RunService.Heartbeat:Connect(function(dt)
+		if ActiveBuilderMode ~= modeKey then return end
+		local char = LocalPlayer.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if not hrp or not hum or hum.Health <= 0 then return end
+
+		elapsed = elapsed + dt
+		local rootCFrame = hrp.CFrame
+		local isMoving = hum.MoveDirection.Magnitude > 0.05
+
+		if spec.ChaseEnabled and lastRootPos then
+			local stepDist = (rootCFrame.Position - lastRootPos).Magnitude
+			local maxStep = spec.Speed * dt
+			if stepDist > maxStep and maxStep > 0 then
+				local blendedPos = lastRootPos:Lerp(rootCFrame.Position, math.clamp(maxStep / stepDist, 0, 1))
+				rootCFrame = CFrame.lookAt(blendedPos, blendedPos + rootCFrame.LookVector)
+			end
+		end
+		lastRootPos = rootCFrame.Position
+
+		local wave = math.sin(elapsed * spec.Frequency * math.pi * 2) * spec.Amplitude
+		if not isMoving and spec.AutoIdle then
+			wave = wave * 0.35
+		end
+
+		for i, item in ipairs(ActiveBuilderParts) do
+			local pallet = item.Part
+			local entry = item.OffsetData
+			if pallet and pallet.Parent then
+				local sideSign = (string.find(entry.Tag, "_L_") or string.find(entry.Tag, "Left") or string.find(entry.Tag, "_L")) and -1 or 1
+				local dynOffset = entry.Offset
+				if modeKey == "wings" then
+					dynOffset = entry.Offset + Vector3.new(0, wave * 0.35, -wave * 0.15)
+				else
+					local legPhase = math.sin(elapsed * spec.Frequency * math.pi * 2 + i * 0.7) * spec.Amplitude
+					dynOffset = entry.Offset + Vector3.new(sideSign * legPhase * 0.25, math.abs(legPhase) * 0.35, 0)
+				end
+				local rot = CFrame.Angles(math.rad(entry.RotDeg.X), math.rad(entry.RotDeg.Y), math.rad(entry.RotDeg.Z))
+				pallet.Size = AUTO_BUILDER_PALLET_SIZE
+				pallet.CFrame = rootCFrame * CFrame.new(dynOffset) * rot
+				pallet.AssemblyLinearVelocity = Vector3.zero
+				pallet.AssemblyAngularVelocity = Vector3.zero
+			end
+		end
+	end)
+end
+
+local function BuildFormationMode(modeKey, labelName)
+	local spec = Formations[modeKey]
+	if not spec then return end
+
+	ClearActiveFormation()
+	ActiveBuilderMode = modeKey
+	BuilderBuildId = BuilderBuildId + 1
+	local myBuildId = BuilderBuildId
+
+	local char = LocalPlayer.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not hrp then
+		Rayfield:Notify({ Title = "Auto Builder", Content = "Character not found!", Duration = 3 })
+		ActiveBuilderMode = nil
+		return
+	end
+
+	task.spawn(function()
+		local folder = Workspace:FindFirstChild("AutoBuilderFormation")
+		if folder then
+			folder:Destroy()
+		end
+		folder = Instance.new("Folder")
+		folder.Name = "AutoBuilderFormation"
+		folder.Parent = Workspace
+
+		local rootCFrame = hrp.CFrame
+		Rayfield:Notify({
+			Title = "Auto Builder",
+			Content = "Building " .. labelName .. " (" .. tostring(#spec.Offsets) .. " pallets)...",
+			Duration = 3
+		})
+
+		for _, entry in ipairs(spec.Offsets) do
+			if BuilderBuildId ~= myBuildId or ActiveBuilderMode ~= modeKey then
+				folder:Destroy()
+				return
+			end
+
+			local rot = CFrame.Angles(math.rad(entry.RotDeg.X), math.rad(entry.RotDeg.Y), math.rad(entry.RotDeg.Z))
+			local targetCF = rootCFrame * CFrame.new(entry.Offset) * rot
+
+			local model, part = SpawnSinglePalletToy(targetCF, 2.5)
+			if part then
+				part.Name = entry.Tag
+				part.Size = AUTO_BUILDER_PALLET_SIZE
+				part.Anchored = false
+				part.CanCollide = false
+				part.CFrame = targetCF
+				part.Parent = folder
+				table.insert(ActiveBuilderParts, {
+					Model = model,
+					Part = part,
+					OffsetData = entry,
+				})
+			end
+			task.wait(0.08)
+		end
+
+		if BuilderBuildId ~= myBuildId or ActiveBuilderMode ~= modeKey then
+			folder:Destroy()
+			return
+		end
+
+		StartFormationRuntime(modeKey, folder)
+		Rayfield:Notify({
+			Title = "Auto Builder",
+			Content = labelName .. " built!",
+			Duration = 3
+		})
+	end)
+end
+
+AutoBuilderTab:CreateButton({
+	Name = "wings",
+	Callback = function()
+		BuildFormationMode("wings", "wings")
+	end
+})
+
+AutoBuilderTab:CreateButton({
+	Name = "spider legs",
+	Callback = function()
+		BuildFormationMode("spiderLegs", "spider legs")
+	end
+})
+
+AutoBuilderTab:CreateButton({
+	Name = "make spider",
+	Callback = function()
+		BuildFormationMode("spiderLegs", "make spider")
+	end
+})
+
+AutoBuilderTab:CreateButton({
+	Name = "clear formation",
+	Callback = function()
+		ClearActiveFormation()
+	end
+})
