@@ -1,0 +1,250 @@
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Players = game:GetService("Players")
+local CoreGui = game:GetService("CoreGui")
+
+local function getParentGui()
+	if gethui then
+		return gethui()
+	end
+	if syn and syn.protect_gui then
+		local sg = Instance.new("ScreenGui")
+		syn.protect_gui(sg)
+		sg.Parent = CoreGui
+		return sg
+	end
+	local player = Players.LocalPlayer
+	if player and player:FindFirstChildOfClass("PlayerGui") then
+		return player:FindFirstChildOfClass("PlayerGui")
+	end
+	return CoreGui
+end
+
+local function createLinoriaWatermark(config)
+	config = config or {}
+	local brandText = config.Brand or "TAREKSCRIPTER"
+	local accentColor = config.Accent or Color3.fromRGB(0, 215, 255)
+	local startPos = config.Position or UDim2.new(0, 18, 0, 18)
+
+	local parent = getParentGui()
+	local old = parent:FindFirstChild("TareksLinoriaWatermark")
+	if old then old:Destroy() end
+
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "TareksLinoriaWatermark"
+	gui.IgnoreGuiInset = true
+	gui.ResetOnSpawn = false
+	gui.DisplayOrder = 999998
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.Parent = parent
+
+	local frame = Instance.new("Frame")
+	frame.Name = "Watermark"
+	frame.Position = startPos
+	frame.Size = UDim2.fromOffset(290, 34)
+	frame.AutomaticSize = Enum.AutomaticSize.X
+	frame.BackgroundColor3 = Color3.fromRGB(10, 12, 18)
+	frame.BackgroundTransparency = 0.08
+	frame.BorderSizePixel = 0
+	frame.Parent = gui
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 5)
+	corner.Parent = frame
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = accentColor
+	stroke.Thickness = 1.5
+	stroke.Transparency = 0.15
+	stroke.Parent = frame
+
+	local topAccent = Instance.new("Frame")
+	topAccent.Name = "TopAccent"
+	topAccent.Size = UDim2.new(1, 0, 0, 2)
+	topAccent.Position = UDim2.fromOffset(0, 0)
+	topAccent.BackgroundColor3 = accentColor
+	topAccent.BorderSizePixel = 0
+	topAccent.Parent = frame
+
+	local topGrad = Instance.new("UIGradient")
+	topGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(0, 120, 255)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(130, 240, 255)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 120, 255))
+	})
+	topGrad.Parent = topAccent
+
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Horizontal
+	layout.VerticalAlignment = Enum.VerticalAlignment.Center
+	layout.Padding = UDim.new(0, 8)
+	layout.Parent = frame
+
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft = UDim.new(0, 8)
+	pad.PaddingRight = UDim.new(0, 12)
+	pad.Parent = frame
+
+	local logoHolder = Instance.new("Frame")
+	logoHolder.Name = "Logo"
+	logoHolder.Size = UDim2.fromOffset(22, 22)
+	logoHolder.BackgroundTransparency = 1
+	logoHolder.Parent = frame
+
+	local outerRing = Instance.new("Frame")
+	outerRing.AnchorPoint = Vector2.new(0.5, 0.5)
+	outerRing.Position = UDim2.fromScale(0.5, 0.5)
+	outerRing.Size = UDim2.fromOffset(22, 22)
+	outerRing.BackgroundTransparency = 1
+	outerRing.Parent = logoHolder
+
+	local ringCorner = Instance.new("UICorner")
+	ringCorner.CornerRadius = UDim.new(1, 0)
+	ringCorner.Parent = outerRing
+
+	local ringStroke = Instance.new("UIStroke")
+	ringStroke.Color = accentColor
+	ringStroke.Thickness = 1.6
+	ringStroke.Parent = outerRing
+
+	local ringGrad = Instance.new("UIGradient")
+	ringGrad.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(0.4, 0.2),
+		NumberSequenceKeypoint.new(0.7, 1),
+		NumberSequenceKeypoint.new(1, 0)
+	})
+	ringGrad.Parent = ringStroke
+
+	local diamond = Instance.new("Frame")
+	diamond.AnchorPoint = Vector2.new(0.5, 0.5)
+	diamond.Position = UDim2.fromScale(0.5, 0.5)
+	diamond.Size = UDim2.fromOffset(14, 14)
+	diamond.Rotation = 45
+	diamond.BackgroundColor3 = Color3.fromRGB(0, 175, 255)
+	diamond.BackgroundTransparency = 0.2
+	diamond.Parent = logoHolder
+
+	local diamondCorner = Instance.new("UICorner")
+	diamondCorner.CornerRadius = UDim.new(0, 3)
+	diamondCorner.Parent = diamond
+
+	local monogram = Instance.new("TextLabel")
+	monogram.AnchorPoint = Vector2.new(0.5, 0.5)
+	monogram.Position = UDim2.fromScale(0.5, 0.5)
+	monogram.Size = UDim2.fromScale(1, 1)
+	monogram.BackgroundTransparency = 1
+	monogram.Font = Enum.Font.Code
+	monogram.Text = "TS"
+	monogram.TextSize = 10
+	monogram.TextColor3 = Color3.fromRGB(235, 252, 255)
+	monogram.Parent = logoHolder
+
+	local label = Instance.new("TextLabel")
+	label.Name = "Content"
+	label.AutomaticSize = Enum.AutomaticSize.X
+	label.Size = UDim2.new(0, 0, 1, 0)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.Code
+	label.TextSize = 13
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.RichText = true
+	label.Text = string.format(
+		'<font color="#E6F7FF"><b>%s</b></font> <font color="#00D7FF">|</font> <font color="#7FE8FF">00 fps</font> <font color="#00D7FF">|</font> <font color="#7FE8FF">00ms</font>',
+		brandText
+	)
+	label.Parent = frame
+
+	local dragging = false
+	local dragStart = Vector2.zero
+	local startFramePos = UDim2.new()
+	local targetPos = startPos
+
+	frame.InputBegan:Connect(function(input, processed)
+		if processed then return end
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = Vector2.new(input.Position.X, input.Position.Y)
+			startFramePos = frame.Position
+			TweenService:Create(stroke, TweenInfo.new(0.18, Enum.EasingStyle.Exponential), {Transparency = 0}):Play()
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if not dragging then return end
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			local delta = Vector2.new(input.Position.X, input.Position.Y) - dragStart
+			targetPos = UDim2.fromOffset(
+				math.max(0, startFramePos.X.Offset + delta.X),
+				math.max(0, startFramePos.Y.Offset + delta.Y)
+			)
+		end
+	end)
+
+	UserInputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			if dragging then
+				dragging = false
+				TweenService:Create(stroke, TweenInfo.new(0.25, Enum.EasingStyle.Exponential), {Transparency = 0.15}):Play()
+			end
+		end
+	end)
+
+	local frameCount = 0
+	local elapsed = 0
+	local fps = 0
+	local pingMs = 0
+	local spinAngle = 0
+	local stats = game:GetService("Stats")
+
+	local conn = RunService.RenderStepped:Connect(function(dt)
+		frameCount += 1
+		elapsed += dt
+		if elapsed >= 0.35 then
+			fps = math.floor((frameCount / elapsed) + 0.5)
+			frameCount = 0
+			elapsed = 0
+			pcall(function()
+				local pingItem = stats.Network.ServerStatsItem["Data Ping"]
+				if pingItem then
+					pingMs = math.floor(tonumber(pingItem:GetValue()) or 0)
+				end
+			end)
+			label.Text = string.format(
+				'<font color="#E6F7FF"><b>%s</b></font> <font color="#00D7FF">|</font> <font color="#7FE8FF">%02d fps</font> <font color="#00D7FF">|</font> <font color="#7FE8FF">%02dms</font>',
+				brandText,
+				math.clamp(fps, 0, 999),
+				math.clamp(pingMs, 0, 999)
+			)
+		end
+
+		spinAngle = (spinAngle + dt * 240) % 360
+		ringGrad.Rotation = spinAngle
+		outerRing.Rotation = -spinAngle * 0.4
+
+		if dragging then
+			frame.Position = frame.Position:Lerp(targetPos, math.clamp(dt * 24, 0, 1))
+		end
+	end)
+
+	local api = {}
+	function api:SetVisible(state)
+		gui.Enabled = state and true or false
+	end
+	function api:SetText(newBrand)
+		brandText = tostring(newBrand)
+	end
+	function api:Destroy()
+		conn:Disconnect()
+		gui:Destroy()
+	end
+
+	return api
+end
+
+local Watermark = createLinoriaWatermark({
+	Brand = "TAREKSCRIPTER",
+	Accent = Color3.fromRGB(0, 215, 255),
+	Position = UDim2.fromOffset(18, 18)
+})
