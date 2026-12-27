@@ -1,0 +1,319 @@
+local TweenService = game:GetService("TweenService")
+local Players = game:GetService("Players")
+local CoreGui = game:GetService("CoreGui")
+
+local function getParentGui()
+	if gethui then
+		return gethui()
+	end
+	if syn and syn.protect_gui then
+		local sg = Instance.new("ScreenGui")
+		syn.protect_gui(sg)
+		sg.Parent = CoreGui
+		return sg
+	end
+	local player = Players.LocalPlayer
+	if player and player:FindFirstChildOfClass("PlayerGui") then
+		return player:FindFirstChildOfClass("PlayerGui")
+	end
+	return CoreGui
+end
+
+local function playIntro(config)
+	config = config or {}
+	local titleText = config.Title or "TAREKSCRIPTER"
+	local subText = config.Subtitle or "SYSTEM INITIALIZED"
+	local accentColor = config.Accent or Color3.fromRGB(0, 210, 255)
+	local onComplete = config.OnComplete
+
+	local parent = getParentGui()
+	local old = parent:FindFirstChild("TareksIntroGui")
+	if old then old:Destroy() end
+
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "TareksIntroGui"
+	gui.IgnoreGuiInset = true
+	gui.ResetOnSpawn = false
+	gui.DisplayOrder = 999999
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.Parent = parent
+
+	local backdrop = Instance.new("Frame")
+	backdrop.Name = "Backdrop"
+	backdrop.Size = UDim2.fromScale(1, 1)
+	backdrop.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+	backdrop.BackgroundTransparency = 1
+	backdrop.BorderSizePixel = 0
+	backdrop.Parent = gui
+
+	local container = Instance.new("Frame")
+	container.Name = "Container"
+	container.AnchorPoint = Vector2.new(0.5, 0.5)
+	container.Position = UDim2.fromScale(0.5, 0.5)
+	container.Size = UDim2.fromOffset(320, 320)
+	container.BackgroundTransparency = 1
+	container.Parent = backdrop
+
+	local scale = Instance.new("UIScale")
+	scale.Scale = 0.72
+	scale.Parent = container
+
+	local function updateScale()
+		local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
+		local minDim = math.min(vp.X, vp.Y)
+		local target = math.clamp(minDim / 640, 0.55, 1.35)
+		container.Size = UDim2.fromOffset(320, 320)
+		return target
+	end
+
+	local finalScale = updateScale()
+
+	local outerRing = Instance.new("Frame")
+	outerRing.Name = "OuterRing"
+	outerRing.AnchorPoint = Vector2.new(0.5, 0.5)
+	outerRing.Position = UDim2.fromScale(0.5, 0.5)
+	outerRing.Size = UDim2.fromOffset(220, 220)
+	outerRing.BackgroundTransparency = 1
+	outerRing.Parent = container
+
+	local outerCorner = Instance.new("UICorner")
+	outerCorner.CornerRadius = UDim.new(1, 0)
+	outerCorner.Parent = outerRing
+
+	local outerStroke = Instance.new("UIStroke")
+	outerStroke.Color = accentColor
+	outerStroke.Thickness = 3
+	outerStroke.Transparency = 1
+	outerStroke.Parent = outerRing
+
+	local outerGrad = Instance.new("UIGradient")
+	outerGrad.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(0.35, 0.15),
+		NumberSequenceKeypoint.new(0.65, 1),
+		NumberSequenceKeypoint.new(1, 0)
+	})
+	outerGrad.Parent = outerStroke
+
+	local innerDiamond = Instance.new("Frame")
+	innerDiamond.Name = "InnerDiamond"
+	innerDiamond.AnchorPoint = Vector2.new(0.5, 0.5)
+	innerDiamond.Position = UDim2.fromScale(0.5, 0.5)
+	innerDiamond.Size = UDim2.fromOffset(126, 126)
+	innerDiamond.Rotation = 45
+	innerDiamond.BackgroundColor3 = Color3.fromRGB(4, 14, 28)
+	innerDiamond.BackgroundTransparency = 1
+	innerDiamond.Parent = container
+
+	local diamondCorner = Instance.new("UICorner")
+	diamondCorner.CornerRadius = UDim.new(0, 14)
+	diamondCorner.Parent = innerDiamond
+
+	local diamondStroke = Instance.new("UIStroke")
+	diamondStroke.Color = Color3.fromRGB(110, 235, 255)
+	diamondStroke.Thickness = 2.5
+	diamondStroke.Transparency = 1
+	diamondStroke.Parent = innerDiamond
+
+	local coreBadge = Instance.new("Frame")
+	coreBadge.Name = "CoreBadge"
+	coreBadge.AnchorPoint = Vector2.new(0.5, 0.5)
+	coreBadge.Position = UDim2.fromScale(0.5, 0.5)
+	coreBadge.Size = UDim2.fromOffset(92, 92)
+	coreBadge.BackgroundColor3 = Color3.fromRGB(0, 160, 255)
+	coreBadge.BackgroundTransparency = 1
+	coreBadge.Parent = container
+
+	local coreCorner = Instance.new("UICorner")
+	coreCorner.CornerRadius = UDim.new(0, 18)
+	coreCorner.Parent = coreBadge
+
+	local coreGrad = Instance.new("UIGradient")
+	coreGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(0, 225, 255)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 85, 210))
+	})
+	coreGrad.Rotation = 135
+	coreGrad.Parent = coreBadge
+
+	local monogram = Instance.new("TextLabel")
+	monogram.Name = "Monogram"
+	monogram.AnchorPoint = Vector2.new(0.5, 0.5)
+	monogram.Position = UDim2.fromScale(0.5, 0.5)
+	monogram.Size = UDim2.fromScale(1, 1)
+	monogram.BackgroundTransparency = 1
+	monogram.Font = Enum.Font.Code
+	monogram.Text = "TS"
+	monogram.TextColor3 = Color3.fromRGB(235, 252, 255)
+	monogram.TextScaled = true
+	monogram.TextTransparency = 1
+	monogram.Parent = coreBadge
+
+	local sweep = Instance.new("Frame")
+	sweep.Name = "Sweep"
+	sweep.AnchorPoint = Vector2.new(0.5, 0.5)
+	sweep.Position = UDim2.fromScale(0.5, 0.5)
+	sweep.Size = UDim2.new(0, 0, 0, 3)
+	sweep.BackgroundColor3 = Color3.fromRGB(130, 240, 255)
+	sweep.BorderSizePixel = 0
+	sweep.BackgroundTransparency = 1
+	sweep.Parent = container
+
+	local title = Instance.new("TextLabel")
+	title.Name = "Title"
+	title.AnchorPoint = Vector2.new(0.5, 0)
+	title.Position = UDim2.new(0.5, 0, 0.77, 0)
+	title.Size = UDim2.new(1.3, 0, 0, 34)
+	title.BackgroundTransparency = 1
+	title.Font = Enum.Font.Code
+	title.Text = titleText
+	title.TextColor3 = Color3.fromRGB(0, 225, 255)
+	title.TextScaled = true
+	title.TextTransparency = 1
+	title.Parent = container
+
+	local subtitle = Instance.new("TextLabel")
+	subtitle.Name = "Subtitle"
+	subtitle.AnchorPoint = Vector2.new(0.5, 0)
+	subtitle.Position = UDim2.new(0.5, 0, 0.89, 0)
+	subtitle.Size = UDim2.new(1.1, 0, 0, 18)
+	subtitle.BackgroundTransparency = 1
+	subtitle.Font = Enum.Font.Code
+	subtitle.Text = subText
+	subtitle.TextColor3 = Color3.fromRGB(160, 225, 255)
+	subtitle.TextScaled = true
+	subtitle.TextTransparency = 1
+	subtitle.Parent = container
+
+	local running = true
+	task.spawn(function()
+		local angle = 0
+		while running do
+			angle = (angle + 220 * task.wait()) % 360
+			outerGrad.Rotation = angle
+			outerRing.Rotation = -angle * 0.35
+		end
+	end)
+
+	local camConn
+	if workspace.CurrentCamera then
+		camConn = workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+			finalScale = updateScale()
+			if running then
+				scale.Scale = finalScale
+			end
+		end)
+	end
+
+	local t0 = os.clock()
+
+	TweenService:Create(backdrop, TweenInfo.new(0.95, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {
+		BackgroundTransparency = 0.2
+	}):Play()
+
+	TweenService:Create(scale, TweenInfo.new(0.95, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {
+		Scale = finalScale
+	}):Play()
+
+	TweenService:Create(outerStroke, TweenInfo.new(0.85, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {
+		Transparency = 0.05
+	}):Play()
+
+	task.delay(0.35, function()
+		if not running then return end
+		TweenService:Create(innerDiamond, TweenInfo.new(0.65, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {
+			BackgroundTransparency = 0.15
+		}):Play()
+		TweenService:Create(diamondStroke, TweenInfo.new(0.65, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {
+			Transparency = 0.05
+		}):Play()
+		TweenService:Create(innerDiamond, TweenInfo.new(1.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+			Rotation = 135
+		}):Play()
+	end)
+
+	task.delay(0.75, function()
+		if not running then return end
+		TweenService:Create(coreBadge, TweenInfo.new(0.55, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+			BackgroundTransparency = 0.05,
+			Size = UDim2.fromOffset(102, 102)
+		}):Play()
+		TweenService:Create(monogram, TweenInfo.new(0.55, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {
+			TextTransparency = 0
+		}):Play()
+	end)
+
+	task.delay(1.15, function()
+		if not running then return end
+		TweenService:Create(sweep, TweenInfo.new(0.45, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {
+			BackgroundTransparency = 0.1,
+			Size = UDim2.new(0.95, 0, 0, 3)
+		}):Play()
+		TweenService:Create(title, TweenInfo.new(0.6, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {
+			TextTransparency = 0
+		}):Play()
+		TweenService:Create(subtitle, TweenInfo.new(0.75, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {
+			TextTransparency = 0.15
+		}):Play()
+	end)
+
+	task.wait(math.max(0, 3.85 - (os.clock() - t0)))
+
+	TweenService:Create(sweep, TweenInfo.new(0.35, Enum.EasingStyle.Exponential, Enum.EasingDirection.In), {
+		Size = UDim2.new(0, 0, 0, 3),
+		BackgroundTransparency = 1
+	}):Play()
+	TweenService:Create(title, TweenInfo.new(0.45, Enum.EasingStyle.Exponential, Enum.EasingDirection.In), {
+		TextTransparency = 1,
+		Position = UDim2.new(0.5, 0, 0.83, 0)
+	}):Play()
+	TweenService:Create(subtitle, TweenInfo.new(0.45, Enum.EasingStyle.Exponential, Enum.EasingDirection.In), {
+		TextTransparency = 1,
+		Position = UDim2.new(0.5, 0, 0.94, 0)
+	}):Play()
+	TweenService:Create(monogram, TweenInfo.new(0.45, Enum.EasingStyle.Exponential, Enum.EasingDirection.In), {
+		TextTransparency = 1
+	}):Play()
+	TweenService:Create(coreBadge, TweenInfo.new(0.55, Enum.EasingStyle.Exponential, Enum.EasingDirection.In), {
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(24, 24)
+	}):Play()
+	TweenService:Create(innerDiamond, TweenInfo.new(0.65, Enum.EasingStyle.Exponential, Enum.EasingDirection.In), {
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(30, 30),
+		Rotation = 225
+	}):Play()
+	TweenService:Create(diamondStroke, TweenInfo.new(0.65, Enum.EasingStyle.Exponential, Enum.EasingDirection.In), {
+		Transparency = 1
+	}):Play()
+	TweenService:Create(outerStroke, TweenInfo.new(0.7, Enum.EasingStyle.Exponential, Enum.EasingDirection.In), {
+		Transparency = 1
+	}):Play()
+	TweenService:Create(scale, TweenInfo.new(0.75, Enum.EasingStyle.Exponential, Enum.EasingDirection.In), {
+		Scale = finalScale * 1.25
+	}):Play()
+
+	task.wait(math.max(0, 4.95 - (os.clock() - t0)))
+	running = false
+
+	local fadeOut = TweenService:Create(backdrop, TweenInfo.new(1.05, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {
+		BackgroundTransparency = 1
+	})
+	fadeOut:Play()
+	fadeOut.Completed:Wait()
+
+	if camConn then camConn:Disconnect() end
+	gui:Destroy()
+
+	if typeof(onComplete) == "function" then
+		pcall(onComplete)
+	end
+end
+
+playIntro({
+	Title = "TAREKSCRIPTER",
+	Subtitle = "NEON CORE READY",
+	Accent = Color3.fromRGB(0, 210, 255),
+	OnComplete = function()
+	end
+})
