@@ -279,8 +279,6 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/tarek3mak/kera-hub-so
 
 local Rayfield = loadstring(game:HttpGet("https://raw.githubusercontent.com/tarek3mak/kera-hub-source-code/refs/heads/main/kera%20hub%20UI"))()
 
-loadstring(game:HttpGet("https://raw.githubusercontent.com/tarek3mak/kera-hub-source-code/refs/heads/main/kera%20hub%20watermark"))()
-
 local Window = Rayfield:CreateWindow({
 	Name = "kera hub | FTAP",
 	LoadingTitle = "kera hub",
