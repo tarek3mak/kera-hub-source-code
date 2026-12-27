@@ -311,8 +311,8 @@ local function playIntro(config)
 end
 
 playIntro({
-	Title = "TAREKSCRIPTER",
-	Subtitle = "NEON CORE READY",
+	Title = "Kera Hub",
+	Subtitle = "the best ftap script",
 	Accent = Color3.fromRGB(0, 210, 255),
 	OnComplete = function()
 	end
