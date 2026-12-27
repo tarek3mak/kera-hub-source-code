@@ -7439,16 +7439,12 @@ TargetTab:CreateToggle({
 
 local AutoBuilderTab = Window:CreateTab("auto builder", 4483362458)
 
-local AUTO_BUILDER_PALLET_NAME = "PalletLightBrown"
-local AUTO_BUILDER_PALLET_SIZE = Vector3.new(4.2, 0.35, 2.6)
+local PALLET_NAME = "PalletLightBrown"
+local PALLET_SIZE = Vector3.new(4.2, 0.35, 2.6)
 
 local Formations = {
 	wings = {
-		Speed = 20,
-		Amplitude = 1.95,
-		Frequency = 1.00,
-		AutoIdle = true,
-		ChaseEnabled = true,
+		Config = { Speed = 20, Amplitude = 1.95, Frequency = 1.00, AutoIdle = true, ChaseEnabled = true },
 		Offsets = {
 			{ Tag = "Wing_L_1", Offset = Vector3.new(-3.10, 3.68, -0.72), RotDeg = Vector3.new(12.6, 14.3, 22.7) },
 			{ Tag = "Wing_L_2", Offset = Vector3.new(-5.80, 4.95, -1.28), RotDeg = Vector3.new(12.6, 18.9, 23.7) },
@@ -7465,11 +7461,7 @@ local Formations = {
 		},
 	},
 	spiderLegs = {
-		Speed = 20,
-		Amplitude = 0.65,
-		Frequency = 1.80,
-		AutoIdle = true,
-		ChaseEnabled = true,
+		Config = { Speed = 20, Amplitude = 0.65, Frequency = 1.80, AutoIdle = true, ChaseEnabled = true },
 		Offsets = {
 			{ Tag = "FrontLeft_Upper", Offset = Vector3.new(30.31, 5.40, -85.30), RotDeg = Vector3.new(0.0, 44.7, 37.2) },
 			{ Tag = "FrontLeft_Mid", Offset = Vector3.new(33.78, 4.60, -81.57), RotDeg = Vector3.new(0.0, 44.7, -25.8) },
@@ -7489,258 +7481,236 @@ local Formations = {
 	},
 }
 
-local ActiveBuilderMode = nil
-local ActiveBuilderParts = {}
-local ActiveBuilderConn = nil
-local BuilderBuildId = 0
+local ActiveBuilders = {}
 
-local function ClearActiveFormation()
-	BuilderBuildId = BuilderBuildId + 1
-	ActiveBuilderMode = nil
-	if ActiveBuilderConn then
-		ActiveBuilderConn:Disconnect()
-		ActiveBuilderConn = nil
-	end
-	for _, entry in ipairs(ActiveBuilderParts) do
-		local pallet = entry.Part
-		if pallet and pallet.Parent then
-			pcall(function()
-				if DeleteToyRE then
-					DeleteToyRE:FireServer(pallet.Parent:IsA("Model") and pallet.Parent or pallet)
-				end
-			end)
-			pcall(function()
-				if pallet.Parent and pallet.Parent:IsA("Model") and pallet.Parent.Name == "AutoBuilderFormation" then
-					pallet.Parent:Destroy()
-				elseif pallet.Parent then
-					pallet:Destroy()
-				end
-			end)
-		end
-	end
-	table.clear(ActiveBuilderParts)
-end
-
-local function GetToysContainer()
+local function FindTemplatePallet()
 	local toysFolder = Workspace:FindFirstChild(LocalPlayer.Name .. "SpawnedInToys")
 	if toysFolder then
-		return toysFolder
-	end
-	local plotItems = Workspace:FindFirstChild("PlotItems")
-	if plotItems then
-		return plotItems:FindFirstChild("Plot1") or Workspace
-	end
-	return Workspace
-end
-
-local function SpawnSinglePalletToy(spawnCFrame, timeout)
-	local container = GetToysContainer()
-	local waitStart = tick()
-	while LocalPlayer:FindFirstChild("CanSpawnToy") and not LocalPlayer.CanSpawnToy.Value and (tick() - waitStart) < 3 do
-		task.wait(0.05)
-	end
-
-	local spawnedModel = nil
-	local conn = container.ChildAdded:Connect(function(child)
-		if child.Name == AUTO_BUILDER_PALLET_NAME and not spawnedModel then
-			spawnedModel = child
-		end
-	end)
-
-	pcall(function()
-		if SpawnToyRF then
-			SpawnToyRF:InvokeServer(AUTO_BUILDER_PALLET_NAME, spawnCFrame, Vector3.zero)
-		end
-	end)
-
-	local start = tick()
-	repeat
-		task.wait(0.05)
-	until spawnedModel or (tick() - start) > (timeout or 2.5)
-	conn:Disconnect()
-
-	if not spawnedModel then
-		for _, child in ipairs(container:GetChildren()) do
-			if child.Name == AUTO_BUILDER_PALLET_NAME then
-				spawnedModel = child
-				break
+		for _, obj in ipairs(toysFolder:GetChildren()) do
+			if obj.Name == PALLET_NAME and obj:IsA("Model") then
+				local p = obj:FindFirstChildWhichIsA("BasePart", true)
+				if p then return p end
+			elseif obj.Name == PALLET_NAME and obj:IsA("BasePart") then
+				return obj
 			end
 		end
 	end
-
-	if not spawnedModel then
-		return nil
+	for _, obj in ipairs(Workspace:GetDescendants()) do
+		if obj:IsA("BasePart") and obj.Name == PALLET_NAME then
+			return obj
+		end
 	end
-
-	local targetPart = spawnedModel:IsA("BasePart") and spawnedModel
-		or spawnedModel:FindFirstChild("SoundPart")
-		or spawnedModel:FindFirstChildWhichIsA("BasePart", true)
-
-	if targetPart then
-		ClaimOwnership(targetPart, spawnCFrame)
-		task.wait(0.04)
-	end
-
-	return spawnedModel, targetPart
+	return nil
 end
 
-local function StartFormationRuntime(modeKey, rootModel)
-	local spec = Formations[modeKey]
-	if not spec then return end
-
-	local elapsed = 0
-	local lastRootPos = nil
-
-	if ActiveBuilderConn then
-		ActiveBuilderConn:Disconnect()
-		ActiveBuilderConn = nil
+local function SpawnPalletBatch(count, rootCFrame)
+	local toysFolder = Workspace:FindFirstChild(LocalPlayer.Name .. "SpawnedInToys")
+	if not SpawnToyRF or not toysFolder then return end
+	for i = 1, count do
+		local canSpawn = LocalPlayer:FindFirstChild("CanSpawnToy")
+		local waitT = 0
+		while canSpawn and not canSpawn.Value and waitT < 40 do
+			task.wait(0.1)
+			waitT = waitT + 1
+		end
+		pcall(function()
+			SpawnToyRF:InvokeServer(PALLET_NAME, rootCFrame * CFrame.new(0, 6, 8), Vector3.zero)
+		end)
+		task.wait(0.15)
 	end
-
-	ActiveBuilderConn = RunService.Heartbeat:Connect(function(dt)
-		if ActiveBuilderMode ~= modeKey then return end
-		local char = LocalPlayer.Character
-		local hrp = char and char:FindFirstChild("HumanoidRootPart")
-		local hum = char and char:FindFirstChildOfClass("Humanoid")
-		if not hrp or not hum or hum.Health <= 0 then return end
-
-		elapsed = elapsed + dt
-		local rootCFrame = hrp.CFrame
-		local isMoving = hum.MoveDirection.Magnitude > 0.05
-
-		if spec.ChaseEnabled and lastRootPos then
-			local stepDist = (rootCFrame.Position - lastRootPos).Magnitude
-			local maxStep = spec.Speed * dt
-			if stepDist > maxStep and maxStep > 0 then
-				local blendedPos = lastRootPos:Lerp(rootCFrame.Position, math.clamp(maxStep / stepDist, 0, 1))
-				rootCFrame = CFrame.lookAt(blendedPos, blendedPos + rootCFrame.LookVector)
-			end
-		end
-		lastRootPos = rootCFrame.Position
-
-		local wave = math.sin(elapsed * spec.Frequency * math.pi * 2) * spec.Amplitude
-		if not isMoving and spec.AutoIdle then
-			wave = wave * 0.35
-		end
-
-		for i, item in ipairs(ActiveBuilderParts) do
-			local pallet = item.Part
-			local entry = item.OffsetData
-			if pallet and pallet.Parent then
-				local sideSign = (string.find(entry.Tag, "_L_") or string.find(entry.Tag, "Left") or string.find(entry.Tag, "_L")) and -1 or 1
-				local dynOffset = entry.Offset
-				if modeKey == "wings" then
-					dynOffset = entry.Offset + Vector3.new(0, wave * 0.35, -wave * 0.15)
-				else
-					local legPhase = math.sin(elapsed * spec.Frequency * math.pi * 2 + i * 0.7) * spec.Amplitude
-					dynOffset = entry.Offset + Vector3.new(sideSign * legPhase * 0.25, math.abs(legPhase) * 0.35, 0)
-				end
-				local rot = CFrame.Angles(math.rad(entry.RotDeg.X), math.rad(entry.RotDeg.Y), math.rad(entry.RotDeg.Z))
-				pallet.Size = AUTO_BUILDER_PALLET_SIZE
-				pallet.CFrame = rootCFrame * CFrame.new(dynOffset) * rot
-				pallet.AssemblyLinearVelocity = Vector3.zero
-				pallet.AssemblyAngularVelocity = Vector3.zero
-			end
-		end
-	end)
 end
 
-local function BuildFormationMode(modeKey, labelName)
-	local spec = Formations[modeKey]
-	if not spec then return end
+local function CleanupFormation(modeKey)
+	local state = ActiveBuilders[modeKey]
+	if not state then return end
+	state.Active = false
+	if state.Conn then
+		state.Conn:Disconnect()
+		state.Conn = nil
+	end
+	if state.Thread then
+		pcall(task.cancel, state.Thread)
+		state.Thread = nil
+	end
+	if state.Folder and state.Folder.Parent then
+		state.Folder:Destroy()
+	end
+	if state.Parts then
+		for _, part in ipairs(state.Parts) do
+			if part and part.Parent then
+				part:Destroy()
+			end
+		end
+	end
+	if state.SpawnedToys and DeleteToyRE then
+		for _, toy in ipairs(state.SpawnedToys) do
+			if toy and toy.Parent then
+				pcall(function()
+					DeleteToyRE:FireServer(toy)
+				end)
+			end
+		end
+	end
+	ActiveBuilders[modeKey] = nil
+end
 
-	ClearActiveFormation()
-	ActiveBuilderMode = modeKey
-	BuilderBuildId = BuilderBuildId + 1
-	local myBuildId = BuilderBuildId
+local function GetAnimOffset(modeKey, index, tag, elapsed, cfg, isMoving)
+	local amp = cfg.Amplitude
+	local freq = cfg.Frequency
+	local phase = index * 0.55
 
-	local char = LocalPlayer.Character
-	local hrp = char and char:FindFirstChild("HumanoidRootPart")
-	if not hrp then
-		Rayfield:Notify({ Title = "Auto Builder", Content = "Character not found!", Duration = 3 })
-		ActiveBuilderMode = nil
+	if modeKey == "wings" then
+		if string.find(tag, "Halo") then
+			return Vector3.new(0, math.sin(elapsed * freq * 1.5) * (amp * 0.2), 0), Vector3.zero
+		end
+		local dir = string.find(tag, "Wing_L") and -1 or 1
+		local flap = math.sin(elapsed * freq * 3.0 - index * 0.35) * amp
+		return Vector3.new(0, flap, 0), Vector3.new(0, 0, dir * flap * 0.08)
+	else
+		if string.find(tag, "Harness") then
+			return Vector3.new(0, math.sin(elapsed * freq * 2.0) * 0.15, 0), Vector3.zero
+		end
+		local legPhase = (string.find(tag, "FrontLeft") or string.find(tag, "BackRight")) and 0 or math.pi
+		local lift = isMoving and (math.max(0, math.sin(elapsed * freq * 5.0 + legPhase)) * amp) or (math.sin(elapsed * freq * 1.8 + phase) * amp * 0.25)
+		local swing = isMoving and (math.cos(elapsed * freq * 5.0 + legPhase) * amp * 0.6) or 0
+		return Vector3.new(swing, lift, 0), Vector3.zero
+	end
+end
+
+local function StartFormationToggle(modeKey, enabled)
+	if not enabled then
+		CleanupFormation(modeKey)
 		return
 	end
 
-	task.spawn(function()
-		local folder = Workspace:FindFirstChild("AutoBuilderFormation")
-		if folder then
-			folder:Destroy()
-		end
-		folder = Instance.new("Folder")
-		folder.Name = "AutoBuilderFormation"
-		folder.Parent = Workspace
+	CleanupFormation(modeKey)
 
-		local rootCFrame = hrp.CFrame
-		Rayfield:Notify({
-			Title = "Auto Builder",
-			Content = "Building " .. labelName .. " (" .. tostring(#spec.Offsets) .. " pallets)...",
-			Duration = 3
-		})
+	local def = Formations[modeKey]
+	if not def then return end
 
-		for _, entry in ipairs(spec.Offsets) do
-			if BuilderBuildId ~= myBuildId or ActiveBuilderMode ~= modeKey then
-				folder:Destroy()
-				return
+	local folder = Instance.new("Folder")
+	folder.Name = "AutoBuilder_" .. modeKey
+	folder.Parent = Workspace
+
+	local state = {
+		Active = true,
+		Folder = folder,
+		Parts = {},
+		SpawnedToys = {},
+		Conn = nil,
+		Thread = nil,
+	}
+	ActiveBuilders[modeKey] = state
+
+	state.Thread = task.spawn(function()
+		local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+		local baseCF = hrp and hrp.CFrame or CFrame.new()
+		local toysFolder = Workspace:FindFirstChild(LocalPlayer.Name .. "SpawnedInToys")
+		local beforeToys = {}
+		if toysFolder then
+			for _, t in ipairs(toysFolder:GetChildren()) do
+				beforeToys[t] = true
 			end
-
-			local rot = CFrame.Angles(math.rad(entry.RotDeg.X), math.rad(entry.RotDeg.Y), math.rad(entry.RotDeg.Z))
-			local targetCF = rootCFrame * CFrame.new(entry.Offset) * rot
-
-			local model, part = SpawnSinglePalletToy(targetCF, 2.5)
-			if part then
-				part.Name = entry.Tag
-				part.Size = AUTO_BUILDER_PALLET_SIZE
-				part.Anchored = false
-				part.CanCollide = false
-				part.CFrame = targetCF
-				part.Parent = folder
-				table.insert(ActiveBuilderParts, {
-					Model = model,
-					Part = part,
-					OffsetData = entry,
-				})
-			end
-			task.wait(0.08)
 		end
 
-		if BuilderBuildId ~= myBuildId or ActiveBuilderMode ~= modeKey then
-			folder:Destroy()
+		local template = FindTemplatePallet()
+		if not template and SpawnToyRF then
+			SpawnPalletBatch(#def.Offsets, baseCF)
+			task.wait(0.4)
+			toysFolder = Workspace:FindFirstChild(LocalPlayer.Name .. "SpawnedInToys")
+			if toysFolder then
+				for _, t in ipairs(toysFolder:GetChildren()) do
+					if not beforeToys[t] then
+						table.insert(state.SpawnedToys, t)
+					end
+				end
+			end
+			template = FindTemplatePallet()
+		end
+
+		if not state.Active then
+			CleanupFormation(modeKey)
 			return
 		end
 
-		StartFormationRuntime(modeKey, folder)
-		Rayfield:Notify({
-			Title = "Auto Builder",
-			Content = labelName .. " built!",
-			Duration = 3
-		})
+		if not template then
+			template = Instance.new("Part")
+			template.Name = PALLET_NAME
+			template.Anchored = true
+			template.CanCollide = false
+			template.Material = Enum.Material.WoodPlanks
+			template.Color = Color3.fromRGB(150, 111, 68)
+		end
+
+		for _, entry in ipairs(def.Offsets) do
+			local pallet = template:Clone()
+			pallet.Name = entry.Tag
+			pallet.Size = PALLET_SIZE
+			pallet.Anchored = true
+			pallet.CanCollide = false
+			pallet.Parent = folder
+			table.insert(state.Parts, pallet)
+		end
+
+		local startClock = os.clock()
+		local currentRoot = baseCF
+
+		state.Conn = RunService.Heartbeat:Connect(function(dt)
+			if not state.Active then return end
+			local char = LocalPlayer.Character
+			local root = char and char:FindFirstChild("HumanoidRootPart")
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			if not root then return end
+
+			local cfg = def.Config
+			local targetCF = CFrame.new(root.Position) * root.CFrame.Rotation
+			if cfg.ChaseEnabled then
+				local alpha = math.clamp(dt * (cfg.Speed * 0.6), 0, 1)
+				currentRoot = currentRoot:Lerp(targetCF, alpha)
+			else
+				currentRoot = targetCF
+			end
+
+			local elapsed = os.clock() - startClock
+			local isMoving = hum and hum.MoveDirection.Magnitude > 0.05
+
+			for i, entry in ipairs(def.Offsets) do
+				local pallet = state.Parts[i]
+				if pallet and pallet.Parent then
+					local animPos, animRot = GetAnimOffset(modeKey, i, entry.Tag, elapsed, cfg, isMoving)
+					local baseRot = CFrame.Angles(math.rad(entry.RotDeg.X), math.rad(entry.RotDeg.Y), math.rad(entry.RotDeg.Z))
+					local animRotCF = CFrame.Angles(animRot.X, animRot.Y, animRot.Z)
+					pallet.Size = PALLET_SIZE
+					pallet.CFrame = currentRoot * CFrame.new(entry.Offset + animPos) * baseRot * animRotCF
+				end
+			end
+		end)
 	end)
 end
 
-AutoBuilderTab:CreateButton({
+AutoBuilderTab:CreateToggle({
 	Name = "wings",
-	Callback = function()
-		BuildFormationMode("wings", "wings")
-	end
+	CurrentValue = false,
+	Flag = "AutoBuilderWingsToggle",
+	Callback = function(Value)
+		StartFormationToggle("wings", Value)
+	end,
 })
 
-AutoBuilderTab:CreateButton({
+AutoBuilderTab:CreateToggle({
 	Name = "spider legs",
-	Callback = function()
-		BuildFormationMode("spiderLegs", "spider legs")
-	end
+	CurrentValue = false,
+	Flag = "AutoBuilderSpiderLegsToggle",
+	Callback = function(Value)
+		StartFormationToggle("spiderLegs", Value)
+	end,
 })
 
-AutoBuilderTab:CreateButton({
+AutoBuilderTab:CreateToggle({
 	Name = "make spider",
-	Callback = function()
-		BuildFormationMode("spiderLegs", "make spider")
-	end
-})
-
-AutoBuilderTab:CreateButton({
-	Name = "clear formation",
-	Callback = function()
-		ClearActiveFormation()
-	end
+	CurrentValue = false,
+	Flag = "AutoBuilderMakeSpiderToggle",
+	Callback = function(Value)
+		StartFormationToggle("spiderLegs", Value)
+	end,
 })
