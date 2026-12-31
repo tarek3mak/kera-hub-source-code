@@ -7475,10 +7475,8 @@ TargetTab:CreateToggle({
 	end
 })
 
--- strong lag
-
 LagTab:CreateToggle({
-	Name = "strong lag",
+	Name = "strong lag(detected, very strong lag)",
 	CurrentValue = false,
 	Flag = "StrongLagToggle",
 	Callback = function(Value)
@@ -7504,5 +7502,199 @@ LagTab:CreateToggle({
 				end
 			end)
 		end
+	end
+})
+
+-- sticky lag
+
+local KeepShurikens = false
+local ShurikensCount = 5
+local ShurikensNow = {}
+local KeepShurikensRayfieldToggle = nil
+
+local function SpawnToyForLag(toyName, cf)
+	if not SpawnToyRF then return end
+	task.spawn(function()
+		pcall(function()
+			SpawnToyRF:InvokeServer(toyName, cf, Vector3.zero)
+		end)
+	end)
+end
+
+local function DestroyToyForLag(toy)
+	if not DeleteToyRE or not toy then return end
+	pcall(function()
+		DeleteToyRE:FireServer(toy)
+	end)
+end
+
+local function SpawnShuriken(name)
+	toysFolder = Workspace:FindFirstChild(LocalPlayer.Name .. "SpawnedInToys")
+	if not toysFolder then return nil end
+
+	local char = LocalPlayer.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not hrp then return nil end
+
+	local canSpawn = LocalPlayer:FindFirstChild("CanSpawnToy")
+	local inPlot = LocalPlayer:FindFirstChild("InPlot")
+
+	while KeepShurikens do
+		if hrp and (not canSpawn or canSpawn.Value) and (not inPlot or not inPlot.Value) then
+			break
+		end
+		task.wait()
+	end
+	if not KeepShurikens then return nil end
+
+	SpawnToyForLag("NinjaShuriken", hrp.CFrame * CFrame.new(0, 15, 20))
+	local ninjaShuriken = toysFolder:WaitForChild("NinjaShuriken", 1.5)
+	if not ninjaShuriken then return nil end
+
+	local soundPart = ninjaShuriken:WaitForChild("SoundPart", 1)
+	if not soundPart then
+		DestroyToyForLag(ninjaShuriken)
+		return nil
+	end
+
+	local startTime = tick()
+	while tick() - startTime < 1 do
+		RunService.RenderStepped:Wait()
+		ClaimOwnership(soundPart, soundPart.CFrame)
+
+		if not soundPart.Parent or not hrp.Parent or (hrp.Position - soundPart.Position).Magnitude > 20 then
+			break
+		end
+
+		local partOwner = soundPart:FindFirstChild("PartOwner")
+		if partOwner and partOwner.Value == LocalPlayer.Name then
+			break
+		end
+	end
+
+	local partOwner = soundPart:FindFirstChild("PartOwner")
+	if partOwner and partOwner.Value == LocalPlayer.Name then
+		if not soundPart:FindFirstChild("BodyPosition") then
+			local bodyPosition = Instance.new("BodyPosition")
+			bodyPosition.Name = "BodyPosition"
+			bodyPosition.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+			bodyPosition.D = 100
+			bodyPosition.Position = Vector3.new(math.random(-100000, 100000), 100000, math.random(-100000, 100000))
+			bodyPosition.Parent = soundPart
+		end
+		ninjaShuriken.Name = name
+		return ninjaShuriken
+	end
+
+	DestroyToyForLag(ninjaShuriken)
+	return nil
+end
+
+local function StickAll()
+	KeepShurikens = false
+	table.clear(ShurikensNow)
+
+	if KeepShurikensRayfieldToggle then
+		pcall(function()
+			KeepShurikensRayfieldToggle:Set(false)
+		end)
+	end
+
+	task.wait(0.01)
+
+	toysFolder = Workspace:FindFirstChild(LocalPlayer.Name .. "SpawnedInToys")
+	if not toysFolder then return end
+
+	local spawnLocation = Workspace:FindFirstChild("SpawnLocation")
+	if not spawnLocation or not StickyPartEvent then return end
+
+	for _, toy in ipairs(toysFolder:GetChildren()) do
+		if toy.Name == "ShurikensToKeep" then
+			toy.Name = "Sticked"
+
+			task.spawn(function()
+				pcall(function()
+					local destroyContents = LocalPlayer.PlayerGui.MenuGui.Menu.TabContents.ToyDestroy.Contents
+					local toyUi = destroyContents:WaitForChild("NinjaShuriken", 1)
+					if toyUi then
+						toyUi.Name = "Sticked"
+						local season = toyUi.ViewItemButton.Season
+						season.Visible = true
+						season.RichText = true
+						season.Size = UDim2.fromScale(1, 1)
+						season.Position = UDim2.fromScale(0.5, 1)
+						season.Text = "DELETING THIS MAY FREEZE YOUR PING !"
+					end
+				end)
+			end)
+
+			local stickyPart = toy:FindFirstChild("StickyPart")
+			local soundPart = toy:FindFirstChild("SoundPart")
+			if stickyPart and soundPart then
+				task.spawn(function()
+					stickyPart.Parent = nil
+					pcall(function()
+						StickyPartEvent:FireServer(stickyPart, spawnLocation, CFrame.new(2.3e9, math.random(0, 111), 2.3e9))
+					end)
+				end)
+			end
+		end
+	end
+end
+
+LagTab:CreateSection("sticky lag")
+
+LagTab:CreateSlider({
+	Name = "shurikens to lag",
+	Range = {1, 10},
+	Increment = 1,
+	Suffix = " Shurikens",
+	CurrentValue = 5,
+	Flag = "ShurikensToLagSlider",
+	Callback = function(Value)
+		ShurikensCount = Value
+	end
+})
+
+KeepShurikensRayfieldToggle = LagTab:CreateToggle({
+	Name = "keep shurikens",
+	CurrentValue = false,
+	Flag = "KeepShurikensToggle",
+	Callback = function(Value)
+		KeepShurikens = Value
+		if Value then
+			task.spawn(function()
+				while KeepShurikens do
+					table.clear(ShurikensNow)
+					toysFolder = Workspace:FindFirstChild(LocalPlayer.Name .. "SpawnedInToys")
+					if toysFolder then
+						for _, toy in ipairs(toysFolder:GetChildren()) do
+							if toy.Name == "ShurikensToKeep" then
+								table.insert(ShurikensNow, toy)
+							end
+						end
+						if #ShurikensNow < ShurikensCount then
+							SpawnShuriken("ShurikensToKeep")
+						end
+					end
+					task.wait()
+				end
+				table.clear(ShurikensNow)
+			end)
+		else
+			table.clear(ShurikensNow)
+		end
+	end
+})
+
+LagTab:CreateButton({
+	Name = "stick all(LAG)",
+	Callback = function()
+		StickAll()
+		Rayfield:Notify({
+			Title = "sticky lag",
+			Content = "Sticked All",
+			Duration = 2
+		})
 	end
 })
