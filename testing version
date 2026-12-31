@@ -277,20 +277,60 @@ end)
 
 loadstring(game:HttpGet("https://raw.githubusercontent.com/tarek3mak/kera-hub-source-code/refs/heads/main/kera%20hub%20intro"))()
 
-local Rayfield = loadstring(game:HttpGet("https://raw.githubusercontent.com/tarek3mak/kera-hub-source-code/refs/heads/main/kera%20hub%20UI"))()
+local Rayfield = loadstring(game:HttpGet("https://sirius.menu/rayfield"))()
 
 local Window = Rayfield:CreateWindow({
 	Name = "kera hub | FTAP",
 	LoadingTitle = "kera hub",
 	LoadingSubtitle = "by tarekscripter",
-	Width = 600,
-	Height = 500,
-	Font = "Code",
 	ShowText = "kera hub",
-	ConfigurationSaving = { Enabled = false },
+	Theme = {
+		TextColor = Color3.fromRGB(220, 245, 255),
+
+		Background = Color3.fromRGB(6, 10, 22),
+		Topbar = Color3.fromRGB(10, 18, 38),
+		Shadow = Color3.fromRGB(0, 140, 255),
+
+		NotificationBackground = Color3.fromRGB(8, 14, 30),
+		NotificationActionsBackground = Color3.fromRGB(0, 170, 255),
+
+		TabBackground = Color3.fromRGB(12, 22, 46),
+		TabStroke = Color3.fromRGB(0, 180, 255),
+		TabBackgroundSelected = Color3.fromRGB(0, 150, 255),
+		TabTextColor = Color3.fromRGB(170, 220, 255),
+		SelectedTabTextColor = Color3.fromRGB(255, 255, 255),
+
+		ElementBackground = Color3.fromRGB(10, 18, 36),
+		ElementBackgroundHover = Color3.fromRGB(16, 30, 60),
+		SecondaryElementBackground = Color3.fromRGB(8, 14, 28),
+		ElementStroke = Color3.fromRGB(0, 170, 255),
+		SecondaryElementStroke = Color3.fromRGB(0, 130, 220),
+
+		SliderBackground = Color3.fromRGB(14, 28, 56),
+		SliderProgress = Color3.fromRGB(0, 195, 255),
+		SliderStroke = Color3.fromRGB(0, 220, 255),
+
+		ToggleBackground = Color3.fromRGB(12, 22, 44),
+		ToggleEnabled = Color3.fromRGB(0, 210, 255),
+		ToggleDisabled = Color3.fromRGB(35, 50, 80),
+		ToggleEnabledStroke = Color3.fromRGB(80, 235, 255),
+		ToggleDisabledStroke = Color3.fromRGB(0, 100, 180),
+		ToggleEnabledOuterStroke = Color3.fromRGB(0, 210, 255),
+		ToggleDisabledOuterStroke = Color3.fromRGB(0, 90, 160),
+
+		DropdownSelected = Color3.fromRGB(0, 110, 200),
+		DropdownUnselected = Color3.fromRGB(10, 18, 36),
+
+		InputBackground = Color3.fromRGB(8, 16, 34),
+		InputStroke = Color3.fromRGB(0, 190, 255),
+		PlaceholderColor = Color3.fromRGB(110, 170, 220)
+	},
+	ToggleUIKeybind = "K",
+	ConfigurationSaving = {
+		Enabled = false
+	},
 	KeySystem = false
 })
-
 local GrabTab = Window:CreateTab("Grab", 4483362458)
 local AuraTab = Window:CreateTab("Aura", 4483362458)
 local TargetTab = Window:CreateTab("Target", 4483362458)
@@ -7435,282 +7475,34 @@ TargetTab:CreateToggle({
 	end
 })
 
--- auto builder tab
+-- strong lag
 
-local AutoBuilderTab = Window:CreateTab("auto builder", 4483362458)
+LagTab:CreateToggle({
+	Name = "strong lag",
+	CurrentValue = false,
+	Flag = "StrongLagToggle",
+	Callback = function(Value)
+		States.StrongLag = Value
+		if Value and createGrabLineEvent then
+			task.spawn(function()
+				while States.StrongLag do
+					local spawnLocation = Workspace:FindFirstChild("SpawnLocation")
+						or Workspace:FindFirstChild("Spawn")
+						or (LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart"))
 
-local PALLET_NAME = "PalletLightBrown"
-local PALLET_SIZE = Vector3.new(4.2, 0.35, 2.6)
-
-local Formations = {
-	wings = {
-		Config = { Speed = 20, Amplitude = 1.95, Frequency = 1.00, AutoIdle = true, ChaseEnabled = true },
-		Offsets = {
-			{ Tag = "Wing_L_1", Offset = Vector3.new(-3.10, 3.68, -0.72), RotDeg = Vector3.new(12.6, 14.3, 22.7) },
-			{ Tag = "Wing_L_2", Offset = Vector3.new(-5.80, 4.95, -1.28), RotDeg = Vector3.new(12.6, 18.9, 23.7) },
-			{ Tag = "Wing_L_3", Offset = Vector3.new(-8.49, 6.29, -1.84), RotDeg = Vector3.new(12.6, 23.5, 27.6) },
-			{ Tag = "Wing_L_4", Offset = Vector3.new(-11.17, 7.69, -2.40), RotDeg = Vector3.new(12.6, 28.1, 35.0) },
-			{ Tag = "Wing_L_5", Offset = Vector3.new(-13.98, 8.31, -2.96), RotDeg = Vector3.new(12.6, 32.7, 45.9) },
-			{ Tag = "Wing_R_1", Offset = Vector3.new(3.10, 3.68, -0.72), RotDeg = Vector3.new(12.6, -14.3, -22.7) },
-			{ Tag = "Wing_R_2", Offset = Vector3.new(5.80, 4.95, -1.28), RotDeg = Vector3.new(12.6, -18.9, -23.7) },
-			{ Tag = "Wing_R_3", Offset = Vector3.new(8.49, 6.29, -1.84), RotDeg = Vector3.new(12.6, -23.5, -27.6) },
-			{ Tag = "Wing_R_4", Offset = Vector3.new(11.17, 7.69, -2.40), RotDeg = Vector3.new(12.6, -28.1, -35.0) },
-			{ Tag = "Wing_R_5", Offset = Vector3.new(13.98, 8.31, -2.96), RotDeg = Vector3.new(12.6, -32.7, -45.9) },
-			{ Tag = "Halo_L", Offset = Vector3.new(-1.80, 6.16, -0.40), RotDeg = Vector3.new(90.0, 0.0, 22.9) },
-			{ Tag = "Halo_R", Offset = Vector3.new(1.80, 6.16, -0.40), RotDeg = Vector3.new(90.0, 0.0, -22.9) },
-		},
-	},
-	spiderLegs = {
-		Config = { Speed = 20, Amplitude = 0.65, Frequency = 1.80, AutoIdle = true, ChaseEnabled = true },
-		Offsets = {
-			{ Tag = "FrontLeft_Upper", Offset = Vector3.new(30.31, 5.40, -85.30), RotDeg = Vector3.new(0.0, 44.7, 37.2) },
-			{ Tag = "FrontLeft_Mid", Offset = Vector3.new(33.78, 4.60, -81.57), RotDeg = Vector3.new(0.0, 44.7, -25.8) },
-			{ Tag = "FrontLeft_Foot", Offset = Vector3.new(36.10, 1.40, -79.09), RotDeg = Vector3.new(90.0, 44.7, 0.0) },
-			{ Tag = "FrontRight_Upper", Offset = Vector3.new(30.65, 5.56, -92.62), RotDeg = Vector3.new(0.0, -44.7, 37.2) },
-			{ Tag = "FrontRight_Mid", Offset = Vector3.new(34.50, 4.76, -95.96), RotDeg = Vector3.new(0.0, -44.7, -25.8) },
-			{ Tag = "FrontRight_Foot", Offset = Vector3.new(37.06, 1.56, -98.19), RotDeg = Vector3.new(90.0, -44.7, 0.0) },
-			{ Tag = "BackLeft_Upper", Offset = Vector3.new(22.97, 5.73, -85.21), RotDeg = Vector3.new(0.0, 134.6, -37.2) },
-			{ Tag = "BackLeft_Mid", Offset = Vector3.new(19.50, 4.93, -81.49), RotDeg = Vector3.new(0.0, 134.6, 25.8) },
-			{ Tag = "BackLeft_Foot", Offset = Vector3.new(17.18, 1.73, -79.01), RotDeg = Vector3.new(90.0, 134.6, 0.0) },
-			{ Tag = "BackRight_Upper", Offset = Vector3.new(22.54, 5.40, -92.79), RotDeg = Vector3.new(0.0, -134.6, -37.2) },
-			{ Tag = "BackRight_Mid", Offset = Vector3.new(18.70, 4.60, -96.13), RotDeg = Vector3.new(0.0, -134.6, 25.8) },
-			{ Tag = "BackRight_Foot", Offset = Vector3.new(16.13, 1.40, -98.35), RotDeg = Vector3.new(90.0, -134.6, 0.0) },
-			{ Tag = "Harness_Top", Offset = Vector3.new(26.68, 3.80, -89.18), RotDeg = Vector3.new(0.0, 0.0, 0.0) },
-			{ Tag = "Harness_Cross", Offset = Vector3.new(26.68, 3.28, -89.18), RotDeg = Vector3.new(0.0, 90.0, 0.0) },
-		},
-	},
-}
-
-local ActiveBuilders = {}
-
-local function FindTemplatePallet()
-	local toysFolder = Workspace:FindFirstChild(LocalPlayer.Name .. "SpawnedInToys")
-	if toysFolder then
-		for _, obj in ipairs(toysFolder:GetChildren()) do
-			if obj.Name == PALLET_NAME and obj:IsA("Model") then
-				local p = obj:FindFirstChildWhichIsA("BasePart", true)
-				if p then return p end
-			elseif obj.Name == PALLET_NAME and obj:IsA("BasePart") then
-				return obj
-			end
-		end
-	end
-	for _, obj in ipairs(Workspace:GetDescendants()) do
-		if obj:IsA("BasePart") and obj.Name == PALLET_NAME then
-			return obj
-		end
-	end
-	return nil
-end
-
-local function SpawnPalletBatch(count, rootCFrame)
-	local toysFolder = Workspace:FindFirstChild(LocalPlayer.Name .. "SpawnedInToys")
-	if not SpawnToyRF or not toysFolder then return end
-	for i = 1, count do
-		local canSpawn = LocalPlayer:FindFirstChild("CanSpawnToy")
-		local waitT = 0
-		while canSpawn and not canSpawn.Value and waitT < 40 do
-			task.wait(0.1)
-			waitT = waitT + 1
-		end
-		pcall(function()
-			SpawnToyRF:InvokeServer(PALLET_NAME, rootCFrame * CFrame.new(0, 6, 8), Vector3.zero)
-		end)
-		task.wait(0.15)
-	end
-end
-
-local function CleanupFormation(modeKey)
-	local state = ActiveBuilders[modeKey]
-	if not state then return end
-	state.Active = false
-	if state.Conn then
-		state.Conn:Disconnect()
-		state.Conn = nil
-	end
-	if state.Thread then
-		pcall(task.cancel, state.Thread)
-		state.Thread = nil
-	end
-	if state.Folder and state.Folder.Parent then
-		state.Folder:Destroy()
-	end
-	if state.Parts then
-		for _, part in ipairs(state.Parts) do
-			if part and part.Parent then
-				part:Destroy()
-			end
-		end
-	end
-	if state.SpawnedToys and DeleteToyRE then
-		for _, toy in ipairs(state.SpawnedToys) do
-			if toy and toy.Parent then
-				pcall(function()
-					DeleteToyRE:FireServer(toy)
-				end)
-			end
-		end
-	end
-	ActiveBuilders[modeKey] = nil
-end
-
-local function GetAnimOffset(modeKey, index, tag, elapsed, cfg, isMoving)
-	local amp = cfg.Amplitude
-	local freq = cfg.Frequency
-	local phase = index * 0.55
-
-	if modeKey == "wings" then
-		if string.find(tag, "Halo") then
-			return Vector3.new(0, math.sin(elapsed * freq * 1.5) * (amp * 0.2), 0), Vector3.zero
-		end
-		local dir = string.find(tag, "Wing_L") and -1 or 1
-		local flap = math.sin(elapsed * freq * 3.0 - index * 0.35) * amp
-		return Vector3.new(0, flap, 0), Vector3.new(0, 0, dir * flap * 0.08)
-	else
-		if string.find(tag, "Harness") then
-			return Vector3.new(0, math.sin(elapsed * freq * 2.0) * 0.15, 0), Vector3.zero
-		end
-		local legPhase = (string.find(tag, "FrontLeft") or string.find(tag, "BackRight")) and 0 or math.pi
-		local lift = isMoving and (math.max(0, math.sin(elapsed * freq * 5.0 + legPhase)) * amp) or (math.sin(elapsed * freq * 1.8 + phase) * amp * 0.25)
-		local swing = isMoving and (math.cos(elapsed * freq * 5.0 + legPhase) * amp * 0.6) or 0
-		return Vector3.new(swing, lift, 0), Vector3.zero
-	end
-end
-
-local function StartFormationToggle(modeKey, enabled)
-	if not enabled then
-		CleanupFormation(modeKey)
-		return
-	end
-
-	CleanupFormation(modeKey)
-
-	local def = Formations[modeKey]
-	if not def then return end
-
-	local folder = Instance.new("Folder")
-	folder.Name = "AutoBuilder_" .. modeKey
-	folder.Parent = Workspace
-
-	local state = {
-		Active = true,
-		Folder = folder,
-		Parts = {},
-		SpawnedToys = {},
-		Conn = nil,
-		Thread = nil,
-	}
-	ActiveBuilders[modeKey] = state
-
-	state.Thread = task.spawn(function()
-		local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-		local baseCF = hrp and hrp.CFrame or CFrame.new()
-		local toysFolder = Workspace:FindFirstChild(LocalPlayer.Name .. "SpawnedInToys")
-		local beforeToys = {}
-		if toysFolder then
-			for _, t in ipairs(toysFolder:GetChildren()) do
-				beforeToys[t] = true
-			end
-		end
-
-		local template = FindTemplatePallet()
-		if not template and SpawnToyRF then
-			SpawnPalletBatch(#def.Offsets, baseCF)
-			task.wait(0.4)
-			toysFolder = Workspace:FindFirstChild(LocalPlayer.Name .. "SpawnedInToys")
-			if toysFolder then
-				for _, t in ipairs(toysFolder:GetChildren()) do
-					if not beforeToys[t] then
-						table.insert(state.SpawnedToys, t)
+					if spawnLocation then
+						for _ = 1, 10 do
+							if not States.StrongLag then break end
+							local randomX = math.random(-9e9, 9e9)
+							local randomZ = math.random(-9e9, 9e9)
+							pcall(function()
+								createGrabLineEvent:FireServer(spawnLocation, CFrame.new(randomX, 0, randomZ))
+							end)
+						end
 					end
+					task.wait()
 				end
-			end
-			template = FindTemplatePallet()
+			end)
 		end
-
-		if not state.Active then
-			CleanupFormation(modeKey)
-			return
-		end
-
-		if not template then
-			template = Instance.new("Part")
-			template.Name = PALLET_NAME
-			template.Anchored = true
-			template.CanCollide = false
-			template.Material = Enum.Material.WoodPlanks
-			template.Color = Color3.fromRGB(150, 111, 68)
-		end
-
-		for _, entry in ipairs(def.Offsets) do
-			local pallet = template:Clone()
-			pallet.Name = entry.Tag
-			pallet.Size = PALLET_SIZE
-			pallet.Anchored = true
-			pallet.CanCollide = false
-			pallet.Parent = folder
-			table.insert(state.Parts, pallet)
-		end
-
-		local startClock = os.clock()
-		local currentRoot = baseCF
-
-		state.Conn = RunService.Heartbeat:Connect(function(dt)
-			if not state.Active then return end
-			local char = LocalPlayer.Character
-			local root = char and char:FindFirstChild("HumanoidRootPart")
-			local hum = char and char:FindFirstChildOfClass("Humanoid")
-			if not root then return end
-
-			local cfg = def.Config
-			local targetCF = CFrame.new(root.Position) * root.CFrame.Rotation
-			if cfg.ChaseEnabled then
-				local alpha = math.clamp(dt * (cfg.Speed * 0.6), 0, 1)
-				currentRoot = currentRoot:Lerp(targetCF, alpha)
-			else
-				currentRoot = targetCF
-			end
-
-			local elapsed = os.clock() - startClock
-			local isMoving = hum and hum.MoveDirection.Magnitude > 0.05
-
-			for i, entry in ipairs(def.Offsets) do
-				local pallet = state.Parts[i]
-				if pallet and pallet.Parent then
-					local animPos, animRot = GetAnimOffset(modeKey, i, entry.Tag, elapsed, cfg, isMoving)
-					local baseRot = CFrame.Angles(math.rad(entry.RotDeg.X), math.rad(entry.RotDeg.Y), math.rad(entry.RotDeg.Z))
-					local animRotCF = CFrame.Angles(animRot.X, animRot.Y, animRot.Z)
-					pallet.Size = PALLET_SIZE
-					pallet.CFrame = currentRoot * CFrame.new(entry.Offset + animPos) * baseRot * animRotCF
-				end
-			end
-		end)
-	end)
-end
-
-AutoBuilderTab:CreateToggle({
-	Name = "wings",
-	CurrentValue = false,
-	Flag = "AutoBuilderWingsToggle",
-	Callback = function(Value)
-		StartFormationToggle("wings", Value)
-	end,
-})
-
-AutoBuilderTab:CreateToggle({
-	Name = "spider legs",
-	CurrentValue = false,
-	Flag = "AutoBuilderSpiderLegsToggle",
-	Callback = function(Value)
-		StartFormationToggle("spiderLegs", Value)
-	end,
-})
-
-AutoBuilderTab:CreateToggle({
-	Name = "make spider",
-	CurrentValue = false,
-	Flag = "AutoBuilderMakeSpiderToggle",
-	Callback = function(Value)
-		StartFormationToggle("spiderLegs", Value)
-	end,
+	end
 })
