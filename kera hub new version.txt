@@ -277,20 +277,60 @@ end)
 
 loadstring(game:HttpGet("https://raw.githubusercontent.com/tarek3mak/kera-hub-source-code/refs/heads/main/kera%20hub%20intro"))()
 
-local Rayfield = loadstring(game:HttpGet("https://raw.githubusercontent.com/tarek3mak/kera-hub-source-code/refs/heads/main/kera%20hub%20UI"))()
+local Rayfield = loadstring(game:HttpGet("https://sirius.menu/rayfield"))()
 
 local Window = Rayfield:CreateWindow({
 	Name = "kera hub | FTAP",
 	LoadingTitle = "kera hub",
 	LoadingSubtitle = "by tarekscripter",
-	Width = 600,
-	Height = 500,
-	Font = "Code",
 	ShowText = "kera hub",
-	ConfigurationSaving = { Enabled = false },
+	Theme = {
+		TextColor = Color3.fromRGB(220, 245, 255),
+
+		Background = Color3.fromRGB(6, 10, 22),
+		Topbar = Color3.fromRGB(10, 18, 38),
+		Shadow = Color3.fromRGB(0, 140, 255),
+
+		NotificationBackground = Color3.fromRGB(8, 14, 30),
+		NotificationActionsBackground = Color3.fromRGB(0, 170, 255),
+
+		TabBackground = Color3.fromRGB(12, 22, 46),
+		TabStroke = Color3.fromRGB(0, 180, 255),
+		TabBackgroundSelected = Color3.fromRGB(0, 150, 255),
+		TabTextColor = Color3.fromRGB(170, 220, 255),
+		SelectedTabTextColor = Color3.fromRGB(255, 255, 255),
+
+		ElementBackground = Color3.fromRGB(10, 18, 36),
+		ElementBackgroundHover = Color3.fromRGB(16, 30, 60),
+		SecondaryElementBackground = Color3.fromRGB(8, 14, 28),
+		ElementStroke = Color3.fromRGB(0, 170, 255),
+		SecondaryElementStroke = Color3.fromRGB(0, 130, 220),
+
+		SliderBackground = Color3.fromRGB(14, 28, 56),
+		SliderProgress = Color3.fromRGB(0, 195, 255),
+		SliderStroke = Color3.fromRGB(0, 220, 255),
+
+		ToggleBackground = Color3.fromRGB(12, 22, 44),
+		ToggleEnabled = Color3.fromRGB(0, 210, 255),
+		ToggleDisabled = Color3.fromRGB(35, 50, 80),
+		ToggleEnabledStroke = Color3.fromRGB(80, 235, 255),
+		ToggleDisabledStroke = Color3.fromRGB(0, 100, 180),
+		ToggleEnabledOuterStroke = Color3.fromRGB(0, 210, 255),
+		ToggleDisabledOuterStroke = Color3.fromRGB(0, 90, 160),
+
+		DropdownSelected = Color3.fromRGB(0, 110, 200),
+		DropdownUnselected = Color3.fromRGB(10, 18, 36),
+
+		InputBackground = Color3.fromRGB(8, 16, 34),
+		InputStroke = Color3.fromRGB(0, 190, 255),
+		PlaceholderColor = Color3.fromRGB(110, 170, 220)
+	},
+	ToggleUIKeybind = "K",
+	ConfigurationSaving = {
+		Enabled = false
+	},
 	KeySystem = false
 })
-
 local GrabTab = Window:CreateTab("Grab", 4483362458)
 local AuraTab = Window:CreateTab("Aura", 4483362458)
 local TargetTab = Window:CreateTab("Target", 4483362458)
@@ -7431,6 +7471,38 @@ TargetTab:CreateToggle({
 					if DeleteToyRE then DeleteToyRE:FireServer(toysFolder.PalletForRagdoll) end
 				end)
 			end
+		end
+	end
+})
+
+-- strong lag
+
+LagTab:CreateToggle({
+	Name = "strong lag",
+	CurrentValue = false,
+	Flag = "StrongLagToggle",
+	Callback = function(Value)
+		States.StrongLag = Value
+		if Value and createGrabLineEvent then
+			task.spawn(function()
+				while States.StrongLag do
+					local spawnLocation = Workspace:FindFirstChild("SpawnLocation")
+						or Workspace:FindFirstChild("Spawn")
+						or (LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart"))
+
+					if spawnLocation then
+						for _ = 1, 10 do
+							if not States.StrongLag then break end
+							local randomX = math.random(-9e9, 9e9)
+							local randomZ = math.random(-9e9, 9e9)
+							pcall(function()
+								createGrabLineEvent:FireServer(spawnLocation, CFrame.new(randomX, 0, randomZ))
+							end)
+						end
+					end
+					task.wait()
+				end
+			end)
 		end
 	end
 })
